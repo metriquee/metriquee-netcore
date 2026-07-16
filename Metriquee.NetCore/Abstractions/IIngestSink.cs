@@ -2,7 +2,7 @@ using Metriquee.NetCore.Models;
 
 namespace Metriquee.NetCore.Abstractions;
 
-internal interface ICollectorSink
+internal interface IIngestSink
 {
     ValueTask TrackHttpAsync(HttpEvent evt, CancellationToken ct = default);
     ValueTask TrackExceptionAsync(ExceptionEvent evt, CancellationToken ct = default);

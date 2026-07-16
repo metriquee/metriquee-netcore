@@ -53,22 +53,22 @@ public static class MetriqueeExtensions
         services.TryAddSingleton<RequestCounters>();
         services.AddHttpClient("Metriquee");
 
-        services.TryAddSingleton<ICollectorSink>(sp =>
+        services.TryAddSingleton<IIngestSink>(sp =>
         {
             var options = sp.GetRequiredService<IOptions<MetriqueeOptions>>().Value;
 
-            var loggerSink = ActivatorUtilities.CreateInstance<LoggerCollectorSink>(sp);
-            var senderSink = ActivatorUtilities.CreateInstance<SenderCollectorSink>(sp);
+            var loggerSink = ActivatorUtilities.CreateInstance<LoggerIngestSink>(sp);
+            var senderSink = ActivatorUtilities.CreateInstance<SenderIngestSink>(sp);
 
             return options.Sender switch
             {
                 { EnableLoggerSink: true, EnableSenderSink: false } => loggerSink,
                 { EnableLoggerSink: false, EnableSenderSink: true } => senderSink,
                 { EnableLoggerSink: true, EnableSenderSink: true } =>
-                    new CompositeCollectorSink([
+                    new CompositeIngestSink([
                         loggerSink, senderSink
                     ]),
-                _ => new CompositeCollectorSink([])
+                _ => new CompositeIngestSink([])
             };
         });
 
@@ -78,15 +78,15 @@ public static class MetriqueeExtensions
             if (!opts.Sender.EnableSenderSink)
                 return NoOpHostedService.Instance;
 
-            var sink = sp.GetRequiredService<ICollectorSink>();
+            var sink = sp.GetRequiredService<IIngestSink>();
 
-            // Extract the SenderCollectorSink from composite or direct
-            if (sink is SenderCollectorSink httpSink)
+            // Extract the SenderIngestSink from composite or direct
+            if (sink is SenderIngestSink httpSink)
                 return httpSink;
 
-            if (sink is CompositeCollectorSink composite)
+            if (sink is CompositeIngestSink composite)
             {
-                var inner = composite.GetSink<SenderCollectorSink>();
+                var inner = composite.GetSink<SenderIngestSink>();
                 if (inner is not null)
                     return inner;
             }

@@ -14,12 +14,12 @@ internal sealed class MetricsCollectorHostedService : BackgroundService
     private readonly RequestCounters _counters;
     private readonly ILogger<MetricsCollectorHostedService> _logger;
     private readonly MetriqueeOptions _options;
-    private readonly ICollectorSink _sink;
+    private readonly IIngestSink _sink;
     private DateTimeOffset _lastCheck;
     private TimeSpan _lastCpuTime;
 
     public MetricsCollectorHostedService(
-        ICollectorSink sink,
+        IIngestSink sink,
         RequestCounters counters,
         IOptions<MetriqueeOptions> options,
         ILogger<MetricsCollectorHostedService> logger)

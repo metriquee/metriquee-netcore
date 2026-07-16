@@ -3,7 +3,7 @@ using Metriquee.NetCore.Models;
 
 namespace Metriquee.NetCore.Sinks;
 
-internal sealed class CompositeCollectorSink(ICollectorSink[] sinks) : ICollectorSink
+internal sealed class CompositeIngestSink(IIngestSink[] sinks) : IIngestSink
 {
     public async ValueTask TrackHttpAsync(HttpEvent evt, CancellationToken ct = default)
     {
@@ -29,7 +29,7 @@ internal sealed class CompositeCollectorSink(ICollectorSink[] sinks) : ICollecto
             await sink.TrackHealthAsync(evt, ct);
     }
 
-    public T? GetSink<T>() where T : class, ICollectorSink
+    public T? GetSink<T>() where T : class, IIngestSink
     {
         foreach (var sink in sinks)
             if (sink is T match)

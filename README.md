@@ -9,7 +9,7 @@ Drop-in middleware that automatically monitors your ASP.NET Core app:
 - **Runtime metrics** — CPU, memory, GC, thread pool, requests/sec
 - **Health** — periodic status, plus your own custom health checks
 
-Collected data flows to a **sink**: `ILogger` (default), a remote collector over HTTP, or both.
+Collected data flows to a **sink**: `ILogger` (default), a remote ingest API over HTTP, or both.
 
 ## Install
 
@@ -32,7 +32,7 @@ app.UseMetriquee();                // 2. add middleware
 app.Run();
 ```
 
-## Send to a collector
+## Send to an ingest API
 
 Enable the sender sink and paste the **connection string** you got when you registered the app in the
 Metriquee dashboard:
@@ -42,7 +42,7 @@ builder.Services.AddMetriquee(opts =>
 {
     opts.Sender.EnableLoggerSink = false;   // turn off local logging
     opts.Sender.EnableSenderSink = true;    // turn on HTTP transport
-    opts.Sender.ConnectionString = "https://mq_live_abc123@collector.example.com";
+    opts.Sender.ConnectionString = "https://mq_live_abc123@ingest.example.com";
 });
 ```
 
@@ -89,7 +89,7 @@ All settings live on `MetriqueeOptions`, passed to `AddMetriquee(opts => ...)` o
 | Property | Default | Description |
 |----------|---------|-------------|
 | `EnableLoggerSink` | `true`  | Write events to `ILogger` |
-| `EnableSenderSink` | `false` | Send events to the collector over HTTP |
+| `EnableSenderSink` | `false` | Send events to the ingest API over HTTP |
 | `ConnectionString` | `""`    | Combined `scheme://<apiKey>@host` — endpoint + key (required for sender) |
 
 **Resource tags** — `opts.Resource`
@@ -147,7 +147,7 @@ builder.Services.AddMetriquee(opts =>
 ```json
 {
   "Metriquee": {
-    "Sender":     { "EnableSenderSink": true, "ConnectionString": "https://mq_live_abc123@collector.example.com" },
+    "Sender":     { "EnableSenderSink": true, "ConnectionString": "https://mq_live_abc123@ingest.example.com" },
     "Http":       { "ShouldCaptureRequestBody": true, "MaxBodyBytes": 4096, "MaskedFields": ["password", "secret"] },
     "Exceptions": { "MaxStackTraceLines": 100 },
     "Metrics":    { "IntervalSeconds": 30 },

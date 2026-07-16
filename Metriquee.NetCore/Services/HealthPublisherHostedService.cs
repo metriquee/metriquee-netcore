@@ -20,10 +20,10 @@ internal sealed class HealthPublisherHostedService : BackgroundService
     private readonly ILogger<HealthPublisherHostedService> _logger;
     private readonly MetriqueeOptions _options;
     private readonly IServiceScopeFactory _scopeFactory;
-    private readonly ICollectorSink _sink;
+    private readonly IIngestSink _sink;
 
     public HealthPublisherHostedService(
-        ICollectorSink sink,
+        IIngestSink sink,
         IServiceScopeFactory scopeFactory,
         IOptions<MetriqueeOptions> options,
         ILogger<HealthPublisherHostedService> logger)

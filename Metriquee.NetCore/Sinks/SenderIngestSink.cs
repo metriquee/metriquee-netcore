@@ -11,10 +11,10 @@ using Microsoft.Extensions.Options;
 
 namespace Metriquee.NetCore.Sinks;
 
-internal sealed class SenderCollectorSink(
+internal sealed class SenderIngestSink(
     IHttpClientFactory httpClientFactory,
     IOptions<MetriqueeOptions> options,
-    ILogger<SenderCollectorSink> logger) : ICollectorSink, IHostedService, IAsyncDisposable
+    ILogger<SenderIngestSink> logger) : IIngestSink, IHostedService, IAsyncDisposable
 {
     private readonly CancellationTokenSource _cts = new();
     private readonly ConcurrentQueue<ExceptionEvent> _exceptionEvents = new();

@@ -2,7 +2,7 @@ namespace Metriquee.NetCore.Internal;
 
 /// <summary>
 ///     Parses the combined sender connection string — <c>scheme://&lt;apiKey&gt;@host[:port][/path]</c> —
-///     into its collector base URL and ingest key. Mirrors the value the dashboard mints on registration.
+///     into its ingest API base URL and ingest key. Mirrors the value the dashboard mints on registration.
 /// </summary>
 internal static class SenderConnectionString
 {

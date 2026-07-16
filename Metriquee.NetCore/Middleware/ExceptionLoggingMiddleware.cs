@@ -10,7 +10,7 @@ namespace Metriquee.NetCore.Middleware;
 internal sealed class ExceptionLoggingMiddleware(
     RequestDelegate next,
     IOptions<MetriqueeOptions> options,
-    ICollectorSink sink)
+    IIngestSink sink)
 {
     public async Task Invoke(HttpContext context)
     {

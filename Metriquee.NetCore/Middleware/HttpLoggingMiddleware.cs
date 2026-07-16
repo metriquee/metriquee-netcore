@@ -15,7 +15,7 @@ namespace Metriquee.NetCore.Middleware;
 internal sealed class HttpLoggingMiddleware(
     RequestDelegate next,
     IOptions<MetriqueeOptions> options,
-    ICollectorSink sink,
+    IIngestSink sink,
     RequestCounters counters)
 {
     public async Task Invoke(HttpContext context)

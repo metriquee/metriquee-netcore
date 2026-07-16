@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Metriquee.NetCore.Sinks;
 
-internal sealed class LoggerCollectorSink(ILogger<LoggerCollectorSink> logger) : ICollectorSink
+internal sealed class LoggerIngestSink(ILogger<LoggerIngestSink> logger) : IIngestSink
 {
     public ValueTask TrackHttpAsync(HttpEvent evt, CancellationToken ct = default)
     {
