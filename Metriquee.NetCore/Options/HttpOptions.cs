@@ -11,8 +11,18 @@ public sealed record HttpOptions
     // Indicates whether to capture HTTP response bodies
     public bool ShouldCaptureResponseBody { get; set; }
 
-    // Maximum size of the HTTP body to log (in bytes)
-    public int MaxBodyBytes { get; set; } = 4096;
+    // The platform stores at most this much of each body; larger configured values are lowered to it.
+    public const int MaxAllowedBodyBytes = 128 * 1024;
+
+    private int _maxBodyBytes = 32 * 1024;
+
+    // Maximum stored size of each body in bytes, applied separately to the request and the response
+    // body (after masking). Default 32 KB, capped at MaxAllowedBodyBytes (128 KB).
+    public int MaxBodyBytes
+    {
+        get => _maxBodyBytes;
+        set => _maxBodyBytes = Math.Min(value, MaxAllowedBodyBytes);
+    }
 
     // URL paths to exclude from logging (case-insensitive prefix match). Example: "/api/health"
     public HashSet<string> ExcludedPaths { get; set; } = new(StringComparer.OrdinalIgnoreCase);

@@ -118,7 +118,7 @@ builder.Services.AddMetriquee(opts =>
 |----------|---------|-------------|
 | `IsEnabled` | `true` | Enable HTTP logging |
 | `ShouldCaptureRequestBody` / `ShouldCaptureResponseBody` | `false` | Capture bodies |
-| `MaxBodyBytes` | `4096` | Max body bytes captured (rest truncated) |
+| `MaxBodyBytes` | `32768` (32 KB) | Max stored bytes per body, request and response separately (rest truncated after masking). Capped at 128 KB: larger values are lowered |
 | `CapturedContentTypes` | `application/json`, `*+json`, `text/*`, `application/xml`, `*+xml`, `application/x-www-form-urlencoded` | Only bodies of these types are captured; others are recorded as `[binary: <type>, <size>]`, bodies without a Content-Type are skipped |
 | `ExcludedPaths` | empty | Path prefixes to skip (case-insensitive) |
 | `SensitiveHeaders` | `Authorization, Cookie, Set-Cookie` | Header values replaced with `***` |
@@ -149,7 +149,7 @@ builder.Services.AddMetriquee(opts =>
 {
   "Metriquee": {
     "Sender":     { "EnableSenderSink": true, "ConnectionString": "https://mq_live_abc123@ingest.example.com" },
-    "Http":       { "ShouldCaptureRequestBody": true, "MaxBodyBytes": 4096, "MaskedFields": ["password", "secret"] },
+    "Http":       { "ShouldCaptureRequestBody": true, "MaxBodyBytes": 32768, "MaskedFields": ["password", "secret"] },
     "Exceptions": { "MaxStackTraceLines": 100 },
     "Metrics":    { "IntervalSeconds": 30 },
     "Health":     { "IntervalSeconds": 60 }
