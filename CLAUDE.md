@@ -23,7 +23,7 @@ Tests: `dotnet test Metriquee.sln` (`Metriquee.NetCore.Tests`, xUnit; HTTP captu
 
 ## Architecture
 
-This is a .NET 9 NuGet package library (`Metriquee.NetCore`) that provides ASP.NET Core middleware for automatic application monitoring. It tracks HTTP requests, exceptions, runtime metrics (CPU, memory, GC, thread pool), and health status. It is **not** a runnable application — it's consumed by other ASP.NET Core apps.
+This is a .NET 10 NuGet package library (`Metriquee.NetCore`) that provides ASP.NET Core middleware for automatic application monitoring. It tracks HTTP requests, exceptions, runtime metrics (CPU, memory, GC, thread pool), and health status. It is **not** a runnable application — it's consumed by other ASP.NET Core apps.
 
 ### Consumer integration point
 
