@@ -2,7 +2,6 @@ namespace Metriquee.NetCore.Models;
 
 internal sealed record BatchPayload
 {
-    public required string ApiKey { get; init; }
     public required DateTimeOffset FlushedAt { get; init; }
 
     // Process-wide resource tags (see ResourceOptions). Carried at the batch level since they are

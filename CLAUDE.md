@@ -19,7 +19,7 @@ dotnet nuget push "Metriquee.NetCore\bin\Release\Metriquee.NetCore.*.nupkg" \
   --api-key "$NUGET_API_KEY" --source <your-nuget-source> --skip-duplicate
 ```
 
-There are no tests in the repository currently.
+Tests: `dotnet test Metriquee.sln` (`Metriquee.NetCore.Tests`, xUnit; HTTP capture is exercised through an in-memory TestServer host).
 
 ## Architecture
 

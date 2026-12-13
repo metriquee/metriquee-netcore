@@ -118,10 +118,11 @@ builder.Services.AddMetriquee(opts =>
 |----------|---------|-------------|
 | `IsEnabled` | `true` | Enable HTTP logging |
 | `ShouldCaptureRequestBody` / `ShouldCaptureResponseBody` | `false` | Capture bodies |
-| `MaxBodyBytes` | `4096` | Max body bytes captured (rest truncated) |
+| `MaxBodyBytes` | `32768` (32 KB) | Max stored bytes per body, request and response separately (rest truncated after masking). Capped at 128 KB: larger values are lowered |
+| `CapturedContentTypes` | `application/json`, `*+json`, `text/*`, `application/xml`, `*+xml`, `application/x-www-form-urlencoded` | Only bodies of these types are captured; others are recorded as `[binary: <type>, <size>]`, bodies without a Content-Type are skipped |
 | `ExcludedPaths` | empty | Path prefixes to skip (case-insensitive) |
 | `SensitiveHeaders` | `Authorization, Cookie, Set-Cookie` | Header values replaced with `***` |
-| `MaskedFields` | `password` | JSON field values replaced with `***` (recursive) |
+| `MaskedFields` | `password` | JSON (recursive) and form-urlencoded field values replaced with `***` |
 
 **Exceptions** — `opts.Exceptions`
 
@@ -139,7 +140,7 @@ builder.Services.AddMetriquee(opts =>
 | `Metrics.IntervalSeconds` | `30` | Seconds between metrics samples |
 | `Health.IntervalSeconds` | `60` | Seconds between health publishes |
 | `Batch.MaxBatchSize` | `100` | Events before an automatic flush (sender) |
-| `Batch.MaxPayloadSizeMb` | `2` | Split batches larger than this |
+| `Batch.MaxPayloadSizeMb` | `2` | Split batches larger than this (max `10`: the platform rejects larger requests; bigger values are lowered to 10) |
 | `Batch.FlushIntervalSeconds` | `5` | Seconds between periodic flushes |
 
 ### Via appsettings.json
@@ -148,7 +149,7 @@ builder.Services.AddMetriquee(opts =>
 {
   "Metriquee": {
     "Sender":     { "EnableSenderSink": true, "ConnectionString": "https://mq_live_abc123@ingest.example.com" },
-    "Http":       { "ShouldCaptureRequestBody": true, "MaxBodyBytes": 4096, "MaskedFields": ["password", "secret"] },
+    "Http":       { "ShouldCaptureRequestBody": true, "MaxBodyBytes": 32768, "MaskedFields": ["password", "secret"] },
     "Exceptions": { "MaxStackTraceLines": 100 },
     "Metrics":    { "IntervalSeconds": 30 },
     "Health":     { "IntervalSeconds": 60 }
@@ -164,7 +165,12 @@ builder.Services.Configure<Metriquee.NetCore.Options.MetriqueeOptions>(
 
 ## Notes
 
-- **Privacy** — sensitive headers and masked JSON fields become `***` before anything is recorded;
-  bodies are captured only when enabled and always truncated to `MaxBodyBytes`.
+- **Privacy** — sensitive headers and masked fields become `***` before anything is recorded.
+  Bodies are captured only when enabled; the whole body is masked first and only then truncated to
+  `MaxBodyBytes`. A body larger than 1 MB, or a declared JSON body that does not parse (so it cannot
+  be masked), is not sent: a short `[body omitted: …]` note is recorded instead.
+  Request bodies are never read past 1 MB (a larger declared `Content-Length` is not read at all),
+  and the application still receives the full body. For `multipart/form-data` only part names, file
+  names, content types and sizes are recorded; field values are masked and file contents are skipped.
 - **Trace ID** — taken from `Activity.Current` (falls back to `HttpContext.TraceIdentifier`) so HTTP
   and exception events correlate.

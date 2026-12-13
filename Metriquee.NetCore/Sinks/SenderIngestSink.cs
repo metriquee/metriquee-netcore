@@ -132,7 +132,6 @@ internal sealed class SenderIngestSink(
         var maxSize = Options.Batch.MaxPayloadSizeMb * 1024L * 1024L;
         var payload = new BatchPayload
         {
-            ApiKey = Options.Sender.ApiKey,
             FlushedAt = DateTimeOffset.UtcNow,
             Environment = Options.Resource.Environment,
             Release = Options.Resource.Release,

@@ -1,8 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Text;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using Metriquee.NetCore.Abstractions;
 using Metriquee.NetCore.Internal;
 using Metriquee.NetCore.Models;
@@ -46,10 +44,17 @@ internal sealed class HttpLoggingMiddleware(
 
         var originalResponseBody = context.Response.Body;
         MemoryStream? responseCapture = null;
+        TeeStream? responseTee = null;
         if (opt.Http.ShouldCaptureResponseBody && context.Response.Body.CanWrite)
         {
             responseCapture = new MemoryStream();
-            context.Response.Body = new TeeStream(originalResponseBody, responseCapture, opt.Http.MaxBodyBytes);
+            // Capture one byte past the masking limit: that is enough to tell the body is too big to
+            // mask (it is then not sent) while bounding memory for large or streaming responses.
+            // Only text content types are mirrored; the decision is made on the first write, once the
+            // handler has set Content-Type. Binary responses are counted but never copied.
+            responseTee = new TeeStream(originalResponseBody, responseCapture, BodyCapture.MaskReadLimitBytes + 1,
+                () => BodyCapture.IsCapturedContentType(context.Response.ContentType, opt.Http));
+            context.Response.Body = responseTee;
         }
 
         // OnCompleted fires after the response is fully flushed to the client,
@@ -68,7 +73,8 @@ internal sealed class HttpLoggingMiddleware(
             try
             {
                 if (responseCapture is not null)
-                    responseBody = TryReadResponseBody(responseCapture, opt);
+                    responseBody = TryReadResponseBody(responseCapture, responseTee!.TotalBytes,
+                        context.Response.ContentType, context.Response.ContentLength, opt);
             }
             finally
             {
@@ -114,18 +120,9 @@ internal sealed class HttpLoggingMiddleware(
 
     private static async Task<string?> TryReadRequestBody(HttpContext ctx, MetriqueeOptions opt)
     {
-        // No buffer limit: capping it here would make EnableBuffering throw on any body larger
-        // than the *log* cap, failing the request. We only want to log a prefix, never reject.
         try
         {
-            ctx.Request.EnableBuffering();
-            ctx.Request.Body.Position = 0;
-
-            using var reader = new StreamReader(ctx.Request.Body, Encoding.UTF8, false, leaveOpen: true);
-            var body = await reader.ReadToEndAsync();
-            ctx.Request.Body.Position = 0;
-
-            return MaskJsonFields(TruncateToUtf8Bytes(body, opt.Http.MaxBodyBytes), opt.Http.MaskedFields);
+            return await RequestBodyReader.ReadAsync(ctx.Request, opt.Http, ctx.RequestAborted);
         }
         catch
         {
@@ -134,9 +131,13 @@ internal sealed class HttpLoggingMiddleware(
         }
     }
 
-    private static string? TryReadResponseBody(MemoryStream captured, MetriqueeOptions opt)
+    private static string? TryReadResponseBody(MemoryStream captured, long totalBytes, string? contentType,
+        long? contentLength, MetriqueeOptions opt)
     {
-        if (!opt.Http.ShouldCaptureResponseBody || captured.Length == 0) return null;
+        if (!opt.Http.ShouldCaptureResponseBody || totalBytes == 0 || contentType is null) return null;
+        if (!BodyCapture.IsCapturedContentType(contentType, opt.Http))
+            return BodyCapture.BinaryMarker(contentType, contentLength ?? totalBytes);
+        if (totalBytes > BodyCapture.MaskReadLimitBytes) return BodyCapture.OmittedMarker(totalBytes);
 
         captured.Position = 0;
         using var reader = new StreamReader(captured, Encoding.UTF8,
@@ -145,67 +146,22 @@ internal sealed class HttpLoggingMiddleware(
 
         if (string.IsNullOrWhiteSpace(body)) return null;
 
-        return MaskJsonFields(TruncateToUtf8Bytes(body, opt.Http.MaxBodyBytes), opt.Http.MaskedFields);
-    }
-
-    // Truncates a string so its UTF-8 encoding is at most maxBytes, without splitting a
-    // multi-byte character. Returns the input unchanged when it already fits.
-    private static string TruncateToUtf8Bytes(string value, int maxBytes)
-    {
-        if (maxBytes <= 0 || string.IsNullOrEmpty(value)) return value;
-        if (Encoding.UTF8.GetByteCount(value) <= maxBytes) return value;
-
-        var bytes = Encoding.UTF8.GetBytes(value);
-        var count = maxBytes;
-        // Walk back off any continuation byte (10xxxxxx) so we cut on a char boundary.
-        while (count > 0 && (bytes[count] & 0b1100_0000) == 0b1000_0000)
-            count--;
-
-        return Encoding.UTF8.GetString(bytes, 0, count);
-    }
-
-    private static string MaskJsonFields(string body, HashSet<string> maskedFields)
-    {
-        if (maskedFields.Count == 0 || string.IsNullOrWhiteSpace(body))
-            return body;
-
-        try
-        {
-            var node = JsonNode.Parse(body);
-            if (node is null) return body;
-            MaskNode(node, maskedFields);
-            return node.ToJsonString();
-        }
-        catch (JsonException)
-        {
-            return body;
-        }
-    }
-
-    private static void MaskNode(JsonNode node, HashSet<string> maskedFields)
-    {
-        if (node is JsonObject obj)
-        {
-            foreach (var prop in obj.ToList())
-                if (maskedFields.Contains(prop.Key))
-                    obj[prop.Key] = "***";
-                else if (prop.Value is not null)
-                    MaskNode(prop.Value, maskedFields);
-        }
-        else if (node is JsonArray arr)
-        {
-            foreach (var item in arr)
-                if (item is not null)
-                    MaskNode(item, maskedFields);
-        }
+        return BodyCapture.Process(body, totalBytes, contentType, opt.Http);
     }
 
     // Passes every write straight through to the original response stream, while mirroring
-    // at most maxCaptureBytes into the capture buffer. This bounds memory to the log cap even
-    // for large or streaming responses, instead of duplicating the entire payload in RAM.
-    private sealed class TeeStream(Stream original, MemoryStream capture, int maxCaptureBytes) : Stream
+    // at most maxCaptureBytes into the capture buffer and counting every byte written. This bounds
+    // memory even for large or streaming responses, instead of duplicating the entire payload in RAM.
+    private sealed class TeeStream(Stream original, MemoryStream capture, int maxCaptureBytes,
+        Func<bool> shouldCapture) : Stream
     {
-        private int CaptureRemaining => maxCaptureBytes - (int)capture.Length;
+        private bool? _capturing;
+
+        // Evaluated once, on the first write, when the response headers (Content-Type) are final.
+        private int CaptureRemaining => (_capturing ??= shouldCapture()) ? maxCaptureBytes - (int)capture.Length : 0;
+
+        /// <summary>Total bytes written to the response, captured or not.</summary>
+        public long TotalBytes { get; private set; }
 
         public override bool CanRead => false;
         public override bool CanSeek => false;
@@ -245,6 +201,7 @@ internal sealed class HttpLoggingMiddleware(
 
         public override void Write(byte[] buffer, int offset, int count)
         {
+            TotalBytes += count;
             var capturable = Math.Min(count, CaptureRemaining);
             if (capturable > 0)
                 capture.Write(buffer, offset, capturable);
@@ -254,6 +211,7 @@ internal sealed class HttpLoggingMiddleware(
         public override async Task WriteAsync(byte[] buffer, int offset, int count,
             CancellationToken cancellationToken)
         {
+            TotalBytes += count;
             var capturable = Math.Min(count, CaptureRemaining);
             if (capturable > 0)
                 await capture.WriteAsync(buffer.AsMemory(offset, capturable), cancellationToken);
@@ -263,6 +221,7 @@ internal sealed class HttpLoggingMiddleware(
         public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer,
             CancellationToken cancellationToken = default)
         {
+            TotalBytes += buffer.Length;
             var capturable = Math.Min(buffer.Length, CaptureRemaining);
             if (capturable > 0)
                 await capture.WriteAsync(buffer[..capturable], cancellationToken);
