@@ -139,7 +139,7 @@ builder.Services.AddMetriquee(opts =>
 | `Metrics.IntervalSeconds` | `30` | Seconds between metrics samples |
 | `Health.IntervalSeconds` | `60` | Seconds between health publishes |
 | `Batch.MaxBatchSize` | `100` | Events before an automatic flush (sender) |
-| `Batch.MaxPayloadSizeMb` | `2` | Split batches larger than this |
+| `Batch.MaxPayloadSizeMb` | `2` | Split batches larger than this (max `10`: the platform rejects larger requests; bigger values are lowered to 10) |
 | `Batch.FlushIntervalSeconds` | `5` | Seconds between periodic flushes |
 
 ### Via appsettings.json
