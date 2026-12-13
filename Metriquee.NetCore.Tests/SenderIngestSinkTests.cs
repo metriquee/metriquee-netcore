@@ -1,5 +1,6 @@
 using Xunit;
 using System.Collections.Concurrent;
+using System.IO.Compression;
 using System.Net;
 using System.Text.Json;
 using Metriquee.NetCore.Models;
@@ -148,7 +149,13 @@ public class SenderIngestSinkTests
             return new HttpResponseMessage(status);
         }
 
-        internal static Func<HttpRequestMessage, Task<string>> ReadBodyAsync { get; set; } =
-            r => r.Content!.ReadAsStringAsync();
+        // Batches are gzip-compressed by default.
+        private static async Task<string> ReadBodyAsync(HttpRequestMessage request)
+        {
+            Assert.Equal("gzip", Assert.Single(request.Content!.Headers.ContentEncoding));
+            await using var gzip = new GZipStream(await request.Content.ReadAsStreamAsync(), CompressionMode.Decompress);
+            using var reader = new StreamReader(gzip);
+            return await reader.ReadToEndAsync();
+        }
     }
 }

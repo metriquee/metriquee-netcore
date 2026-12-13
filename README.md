@@ -142,6 +142,7 @@ builder.Services.AddMetriquee(opts =>
 | `Batch.MaxBatchSize` | `100` | Events before an automatic flush (sender) |
 | `Batch.MaxPayloadSizeMb` | `2` | Split batches larger than this (max `10`: the platform rejects larger requests; bigger values are lowered to 10) |
 | `Batch.FlushIntervalSeconds` | `5` | Seconds between periodic flushes |
+| `Batch.CompressPayload` | `true` | Send batches gzip-compressed (the size limits apply to the uncompressed JSON) |
 | `Batch.RequestTimeoutSeconds` | `10` | Timeout of one request to the ingest API (a timeout is retried) |
 | `Batch.MaxQueueSize` | `10000` | Events kept in memory while waiting to be sent; when full the oldest are dropped and the count is shown on the app's overview |
 

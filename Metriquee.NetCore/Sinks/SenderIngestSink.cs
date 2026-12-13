@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -293,10 +294,21 @@ internal sealed class SenderIngestSink(
 
         using var request = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/api/logs");
         request.Headers.Add("X-Api-Key", Options.Sender.ApiKey);
-        request.Content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(payload, JsonOptions));
+        var json = JsonSerializer.SerializeToUtf8Bytes(payload, JsonOptions);
+        request.Content = new ByteArrayContent(Options.Batch.CompressPayload ? Gzip(json) : json);
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        if (Options.Batch.CompressPayload) request.Content.Headers.ContentEncoding.Add("gzip");
 
         return await client.SendAsync(request, ct);
+    }
+
+    // Telemetry JSON compresses well (often 5-10x), which matters most for request bodies.
+    private static byte[] Gzip(byte[] data)
+    {
+        using var output = new MemoryStream(data.Length / 4 + 64);
+        using (var gzip = new GZipStream(output, CompressionLevel.Fastest, true))
+            gzip.Write(data);
+        return output.ToArray();
     }
 
     private void LogRejected(HttpStatusCode status, BatchPayload payload)
