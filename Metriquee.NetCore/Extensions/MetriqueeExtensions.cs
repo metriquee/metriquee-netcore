@@ -76,6 +76,8 @@ public static class MetriqueeExtensions
         services.AddLogging(logging => logging.AddFilter<MetriqueeLoggerProvider>(null, LogLevel.Trace));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider, MetriqueeLoggerProvider>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, LogForwarderAttacher>());
+        // The per-app rules: read from the platform at start and every 60 s, no restart needed.
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, RemoteLogLevelsService>());
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, MetricsCollectorHostedService>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, HealthPublisherHostedService>());

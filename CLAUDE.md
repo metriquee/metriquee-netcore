@@ -33,7 +33,7 @@ All collected telemetry flows through `IIngestSink` (in `Abstractions/`), which 
 
 ### Console logs
 
-`Logging/MetriqueeConsoleFormatter` is a `ConsoleFormatter` for the app's own `ILogger` output (coloured, Serilog-like, one line per entry; `ConsoleOptions`). `AddMetriquee` registers it and, with `Console.ReplaceDefaultLogger`, clears the host's default providers. `HttpLoggingMiddleware` writes one `Metriquee.Http` line per request. `Logging/MetriqueeLoggerProvider` sends the app's `ILogger` entries to the platform through `Logging/LogForwarder` (attached to the sink when the host starts, so the provider never depends on the sink); `LogLevelRules` decides which levels are sent, and the SDK's own `Metriquee.*` categories never are.
+`Logging/MetriqueeConsoleFormatter` is a `ConsoleFormatter` for the app's own `ILogger` output (coloured, Serilog-like, one line per entry; `ConsoleOptions`). `AddMetriquee` registers it and, with `Console.ReplaceDefaultLogger`, clears the host's default providers. `HttpLoggingMiddleware` writes one `Metriquee.Http` line per request. `Logging/MetriqueeLoggerProvider` sends the app's `ILogger` entries to the platform through `Logging/LogForwarder` (attached to the sink when the host starts, so the provider never depends on the sink); `LogLevelRules` decides which levels are sent (the per-app rules from the dashboard, read by `Logging/RemoteLogLevelsService` from `GET {ingest}/api/logs/config` at start and every 60 s, with ETag; the last known rules stay when that fails), and the SDK's own `Metriquee.*` categories never are.
 
 ### Data flow
 

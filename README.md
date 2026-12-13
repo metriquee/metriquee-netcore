@@ -70,8 +70,11 @@ the trace id, so a request's logs are one click away from the request. Values wh
 
 Which levels are sent is set per app in the dashboard, not in `appsettings.json`: by default
 `Information` and above, and `Warning` and above for `Microsoft.*` and `System.*`. The console keeps
-its own `Logging:LogLevel` filters. The SDK's own entries (`Metriquee.*`) are never sent. Turn sending
-off with `opts.Logs.IsEnabled = false`.
+its own `Logging:LogLevel` filters. Change the rules on the app's **Settings** page (category prefix →
+minimum level, or `None` to send nothing): the SDK reads them when it starts and again every 60
+seconds, so a change applies without a restart. If the platform cannot be reached it keeps the last
+rules it read. The SDK's own entries (`Metriquee.*`) are never sent. Turn sending off with
+`opts.Logs.IsEnabled = false`.
 
 ## Custom health checks
 
