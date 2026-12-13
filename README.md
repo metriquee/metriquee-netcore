@@ -143,6 +143,7 @@ builder.Services.AddMetriquee(opts =>
 | `Batch.MaxPayloadSizeMb` | `2` | Split batches larger than this (max `10`: the platform rejects larger requests; bigger values are lowered to 10) |
 | `Batch.FlushIntervalSeconds` | `5` | Seconds between periodic flushes |
 | `Batch.RequestTimeoutSeconds` | `10` | Timeout of one request to the ingest API (a timeout is retried) |
+| `Batch.MaxQueueSize` | `10000` | Events kept in memory while waiting to be sent; when full the oldest are dropped and the count is shown on the app's overview |
 
 ### Via appsettings.json
 
@@ -173,5 +174,12 @@ builder.Services.Configure<Metriquee.NetCore.Options.MetriqueeOptions>(
   Request bodies are never read past 1 MB (a larger declared `Content-Length` is not read at all),
   and the application still receives the full body. For `multipart/form-data` only part names, file
   names, content types and sizes are recorded; field values are masked and file contents are skipped.
+- **Delivery** — events wait in a bounded in-memory queue (`Batch.MaxQueueSize`). Temporary failures
+  (network, timeout, 408, 429, 5xx) are retried with exponential backoff and jitter, honouring
+  `Retry-After`; when the ingest API stays unreachable, sending pauses (30 seconds, doubling up to
+  5 minutes) and the batch is kept. Other rejections (400, 401, 413) are not retried; a rejected key
+  is logged once. When the queue is full the oldest events are dropped, and the number dropped is sent
+  with the next batch so the app's overview shows it. The queue is flushed on shutdown; nothing is
+  written to disk.
 - **Trace ID** — taken from `Activity.Current` (falls back to `HttpContext.TraceIdentifier`) so HTTP
   and exception events correlate.

@@ -20,6 +20,10 @@ public sealed record BatchOptions
     // Maximum time to wait before flushing a batch
     public int FlushIntervalSeconds { get; init; } = 5;
 
+    // Events kept in memory while they wait to be sent (e.g. the platform is unreachable). When full, the
+    // oldest are dropped; the number dropped is reported to the platform with the next accepted batch.
+    public int MaxQueueSize { get; init; } = 10_000;
+
     // Timeout of one request to the ingest API. A timeout counts as a temporary failure and is retried.
     public int RequestTimeoutSeconds { get; init; } = 10;
 }

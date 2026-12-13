@@ -44,7 +44,7 @@ All collected data flows through `IIngestSink` (in `Abstractions/`), which has f
 - `ExceptionOptions` — toggle exception logging, stack trace limits, excluded exception types
 - `MetricsOptions` — toggle and interval
 - `HealthOptions` — toggle and interval
-- `BatchOptions` — batch size, payload limit, flush interval (used by the sender sink: `MaxBatchSize` triggers a flush, `FlushIntervalSeconds` drives the periodic timer, `MaxPayloadSizeMb` splits oversized batches)
+- `BatchOptions` — batch size, payload limit, flush interval, queue limit, request timeout (used by the sender sink: `MaxBatchSize` triggers a flush, `FlushIntervalSeconds` drives the periodic send, `MaxPayloadSizeMb` splits oversized batches, `MaxQueueSize` bounds the in-memory queue, oldest dropped and counted). `SenderIngestSink` retries temporary failures with backoff and a circuit breaker; see its class comment
 
 ### Key conventions
 
