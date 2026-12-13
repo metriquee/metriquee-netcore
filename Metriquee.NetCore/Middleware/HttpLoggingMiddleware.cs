@@ -109,7 +109,7 @@ internal sealed class HttpLoggingMiddleware(
                 Route = RouteTemplate.Of(context),
                 Method = context.Request.Method,
                 StatusCode = context.Response.StatusCode,
-                DurationMs = stopwatch.ElapsedMilliseconds,
+                DurationMs = Math.Round(stopwatch.Elapsed.TotalMilliseconds, 1),
                 Headers = FilterHeaders(context.Request.Headers, opt),
                 // Real sizes: the declared Content-Length, else the bytes counted on the stream (null when
                 // there was no body). Independent of what was captured, which is cut at MaxBodyBytes.
