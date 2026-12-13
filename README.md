@@ -119,6 +119,7 @@ builder.Services.AddMetriquee(opts =>
 | `IsEnabled` | `true` | Enable HTTP logging |
 | `ShouldCaptureRequestBody` / `ShouldCaptureResponseBody` | `false` | Capture bodies |
 | `MaxBodyBytes` | `4096` | Max body bytes captured (rest truncated) |
+| `CapturedContentTypes` | `application/json`, `*+json`, `text/*`, `application/xml`, `*+xml`, `application/x-www-form-urlencoded` | Only bodies of these types are captured; others are recorded as `[binary: <type>, <size>]`, bodies without a Content-Type are skipped |
 | `ExcludedPaths` | empty | Path prefixes to skip (case-insensitive) |
 | `SensitiveHeaders` | `Authorization, Cookie, Set-Cookie` | Header values replaced with `***` |
 | `MaskedFields` | `password` | JSON (recursive) and form-urlencoded field values replaced with `***` |

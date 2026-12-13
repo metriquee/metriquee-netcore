@@ -50,7 +50,10 @@ internal sealed class HttpLoggingMiddleware(
             responseCapture = new MemoryStream();
             // Capture one byte past the masking limit: that is enough to tell the body is too big to
             // mask (it is then not sent) while bounding memory for large or streaming responses.
-            responseTee = new TeeStream(originalResponseBody, responseCapture, BodyCapture.MaskReadLimitBytes + 1);
+            // Only text content types are mirrored; the decision is made on the first write, once the
+            // handler has set Content-Type. Binary responses are counted but never copied.
+            responseTee = new TeeStream(originalResponseBody, responseCapture, BodyCapture.MaskReadLimitBytes + 1,
+                () => BodyCapture.IsCapturedContentType(context.Response.ContentType, opt.Http));
             context.Response.Body = responseTee;
         }
 
@@ -71,7 +74,7 @@ internal sealed class HttpLoggingMiddleware(
             {
                 if (responseCapture is not null)
                     responseBody = TryReadResponseBody(responseCapture, responseTee!.TotalBytes,
-                        context.Response.ContentType, opt);
+                        context.Response.ContentType, context.Response.ContentLength, opt);
             }
             finally
             {
@@ -121,6 +124,12 @@ internal sealed class HttpLoggingMiddleware(
         // than the *log* cap, failing the request. We only want to log a prefix, never reject.
         try
         {
+            var contentType = ctx.Request.ContentType;
+            if (contentType is null) return null;
+            if (!BodyCapture.IsCapturedContentType(contentType, opt.Http))
+                // Binary bodies are never read: record what it was and how big, if declared.
+                return BodyCapture.BinaryMarker(contentType, ctx.Request.ContentLength);
+
             ctx.Request.EnableBuffering();
             ctx.Request.Body.Position = 0;
 
@@ -128,7 +137,7 @@ internal sealed class HttpLoggingMiddleware(
             var body = await reader.ReadToEndAsync();
             ctx.Request.Body.Position = 0;
 
-            return BodyCapture.Process(body, Encoding.UTF8.GetByteCount(body), ctx.Request.ContentType, opt.Http);
+            return BodyCapture.Process(body, Encoding.UTF8.GetByteCount(body), contentType, opt.Http);
         }
         catch
         {
@@ -138,9 +147,11 @@ internal sealed class HttpLoggingMiddleware(
     }
 
     private static string? TryReadResponseBody(MemoryStream captured, long totalBytes, string? contentType,
-        MetriqueeOptions opt)
+        long? contentLength, MetriqueeOptions opt)
     {
-        if (!opt.Http.ShouldCaptureResponseBody || captured.Length == 0) return null;
+        if (!opt.Http.ShouldCaptureResponseBody || totalBytes == 0 || contentType is null) return null;
+        if (!BodyCapture.IsCapturedContentType(contentType, opt.Http))
+            return BodyCapture.BinaryMarker(contentType, contentLength ?? totalBytes);
         if (totalBytes > BodyCapture.MaskReadLimitBytes) return BodyCapture.OmittedMarker(totalBytes);
 
         captured.Position = 0;
@@ -156,9 +167,13 @@ internal sealed class HttpLoggingMiddleware(
     // Passes every write straight through to the original response stream, while mirroring
     // at most maxCaptureBytes into the capture buffer and counting every byte written. This bounds
     // memory even for large or streaming responses, instead of duplicating the entire payload in RAM.
-    private sealed class TeeStream(Stream original, MemoryStream capture, int maxCaptureBytes) : Stream
+    private sealed class TeeStream(Stream original, MemoryStream capture, int maxCaptureBytes,
+        Func<bool> shouldCapture) : Stream
     {
-        private int CaptureRemaining => maxCaptureBytes - (int)capture.Length;
+        private bool? _capturing;
+
+        // Evaluated once, on the first write, when the response headers (Content-Type) are final.
+        private int CaptureRemaining => (_capturing ??= shouldCapture()) ? maxCaptureBytes - (int)capture.Length : 0;
 
         /// <summary>Total bytes written to the response, captured or not.</summary>
         public long TotalBytes { get; private set; }

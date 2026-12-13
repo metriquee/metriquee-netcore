@@ -21,6 +21,34 @@ internal static class BodyCapture
     public const string MaskedValue = "***";
     public const string UnmaskableMarker = "[body omitted: could not be masked]";
 
+    /// <summary>
+    ///     Whether a body of this content type is captured as text (see
+    ///     <see cref="HttpOptions.CapturedContentTypes" />). A missing content type is never captured.
+    /// </summary>
+    public static bool IsCapturedContentType(string? contentType, HttpOptions options)
+    {
+        var mediaType = MediaType(contentType);
+        if (mediaType is null) return false;
+
+        foreach (var pattern in options.CapturedContentTypes)
+        {
+            if (string.Equals(pattern, mediaType, StringComparison.OrdinalIgnoreCase)) return true;
+            if (pattern.StartsWith("*+", StringComparison.Ordinal) &&
+                mediaType.EndsWith(pattern[1..], StringComparison.OrdinalIgnoreCase)) return true;
+            if (pattern.EndsWith("/*", StringComparison.Ordinal) &&
+                mediaType.StartsWith(pattern[..^1], StringComparison.OrdinalIgnoreCase)) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Recorded in place of a body whose content type is not captured.</summary>
+    public static string BinaryMarker(string? contentType, long? sizeBytes)
+    {
+        var mediaType = MediaType(contentType) ?? "unknown";
+        return sizeBytes is { } size ? $"[binary: {mediaType}, {FormatSize(size)}]" : $"[binary: {mediaType}]";
+    }
+
     public static string OmittedMarker(long sizeBytes)
     {
         return $"[body omitted: {FormatSize(sizeBytes)}]";
