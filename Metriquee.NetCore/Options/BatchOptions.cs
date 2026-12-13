@@ -19,4 +19,7 @@ public sealed record BatchOptions
 
     // Maximum time to wait before flushing a batch
     public int FlushIntervalSeconds { get; init; } = 5;
+
+    // Timeout of one request to the ingest API. A timeout counts as a temporary failure and is retried.
+    public int RequestTimeoutSeconds { get; init; } = 10;
 }

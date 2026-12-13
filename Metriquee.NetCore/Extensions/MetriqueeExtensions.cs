@@ -51,7 +51,11 @@ public static class MetriqueeExtensions
         }
 
         services.TryAddSingleton<RequestCounters>();
-        services.AddHttpClient("Metriquee");
+        // One named client from IHttpClientFactory (pooled handlers, DNS changes picked up). Its timeout
+        // comes from Batch.RequestTimeoutSeconds; a timeout is a temporary failure the sender retries.
+        services.AddHttpClient(SenderIngestSink.HttpClientName)
+            .ConfigureHttpClient((sp, client) => client.Timeout = TimeSpan.FromSeconds(Math.Max(1,
+                sp.GetRequiredService<IOptions<MetriqueeOptions>>().Value.Batch.RequestTimeoutSeconds)));
 
         services.TryAddSingleton<IIngestSink>(sp =>
         {

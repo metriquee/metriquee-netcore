@@ -16,6 +16,8 @@ internal sealed class SenderIngestSink(
     IOptions<MetriqueeOptions> options,
     ILogger<SenderIngestSink> logger) : IIngestSink, IHostedService, IAsyncDisposable
 {
+    public const string HttpClientName = "Metriquee";
+
     private readonly CancellationTokenSource _cts = new();
     private readonly ConcurrentQueue<ExceptionEvent> _exceptionEvents = new();
     private readonly ConcurrentQueue<HealthEvent> _healthEvents = new();
@@ -170,7 +172,7 @@ internal sealed class SenderIngestSink(
     {
         try
         {
-            var client = httpClientFactory.CreateClient("Metriquee");
+            var client = httpClientFactory.CreateClient(HttpClientName);
             var baseUrl = Options.Sender.BaseUrl.TrimEnd('/');
 
             using var request = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/api/logs");
