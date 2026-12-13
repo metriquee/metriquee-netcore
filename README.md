@@ -175,6 +175,10 @@ builder.Services.Configure<Metriquee.NetCore.Options.MetriqueeOptions>(
   Request bodies are never read past 1 MB (a larger declared `Content-Length` is not read at all),
   and the application still receives the full body. For `multipart/form-data` only part names, file
   names, content types and sizes are recorded; field values are masked and file contents are skipped.
+- **Sizes and body status** — every HTTP event carries the real request and response size (the
+  declared `Content-Length`, else the bytes counted on the stream) and, for captured bodies, a status:
+  `full`, `truncated` (cut at `MaxBodyBytes`), `binary` (content type not captured), `too_large` or
+  `unmaskable` (not sent). The dashboard shows it next to the body.
 - **Delivery** — events wait in a bounded in-memory queue (`Batch.MaxQueueSize`). Temporary failures
   (network, timeout, 408, 429, 5xx) are retried with exponential backoff and jitter, honouring
   `Retry-After`; when the ingest API stays unreachable, sending pauses (30 seconds, doubling up to
