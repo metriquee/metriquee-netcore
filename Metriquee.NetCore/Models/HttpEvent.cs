@@ -9,6 +9,9 @@ internal sealed record HttpEvent
     public required DateTimeOffset Timestamp { get; init; }
 
     public required string Path { get; init; }
+
+    // The route template that handled the request ("/orders/{id}"); null when no routed endpoint ran.
+    public string? Route { get; init; }
     public required string Method { get; init; }
     public required int StatusCode { get; init; }
     public required long DurationMs { get; init; }

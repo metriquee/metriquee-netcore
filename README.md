@@ -4,7 +4,7 @@
 
 Drop-in middleware that automatically monitors your ASP.NET Core app:
 
-- **HTTP requests** — path, method, status, duration, headers, optional bodies
+- **HTTP requests** — path and the route template that handled it (`/orders/{id}`), method, status, duration, headers, optional bodies
 - **Exceptions** — unhandled exceptions with inner chain and stack trace
 - **Runtime metrics** — CPU, memory, GC, thread pool, requests/sec
 - **Health** — periodic status, plus your own custom health checks

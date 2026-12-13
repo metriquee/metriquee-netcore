@@ -106,6 +106,7 @@ internal sealed class HttpLoggingMiddleware(
             {
                 Timestamp = DateTimeOffset.UtcNow,
                 Path = requestPath,
+                Route = RouteTemplate.Of(context),
                 Method = context.Request.Method,
                 StatusCode = context.Response.StatusCode,
                 DurationMs = stopwatch.ElapsedMilliseconds,

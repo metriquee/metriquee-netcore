@@ -17,6 +17,7 @@ internal sealed record ExceptionEvent
     public required string TraceId { get; init; }
 
     public string? Path { get; init; }
+    public string? Route { get; init; }
     public string? Method { get; init; }
 }
 
