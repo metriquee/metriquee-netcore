@@ -17,6 +17,7 @@ namespace Metriquee.NetCore.Services;
 // "Healthy" self status, preserving the previous behaviour.
 internal sealed class HealthPublisherHostedService : BackgroundService
 {
+    private readonly ConcurrentDictionary<string, string> _lastStatus = new();
     private readonly ILogger<HealthPublisherHostedService> _logger;
     private readonly MetriqueeOptions _options;
     private readonly IServiceScopeFactory _scopeFactory;
@@ -110,9 +111,11 @@ internal sealed class HealthPublisherHostedService : BackgroundService
             var result = await checker.CheckHealthAsync(ct);
             sw.Stop();
 
+            var status = StatusToString(result.Status);
             slots[reg.Name] = new CheckSlot(
-                StatusToString(result.Status), result.Description, result.ExceptionMessage,
+                status, result.Description, result.ExceptionMessage,
                 result.Data, sw.Elapsed, DateTimeOffset.UtcNow, reg.IntervalSeconds);
+            LogIfChanged(reg.Name, status, result.ExceptionMessage ?? result.Description, null);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -121,10 +124,29 @@ internal sealed class HealthPublisherHostedService : BackgroundService
         catch (Exception ex)
         {
             sw.Stop();
-            _logger.LogError(ex, "Health check '{Name}' threw", reg.Name);
             slots[reg.Name] = new CheckSlot(
                 "Unhealthy", null, ex.Message, null, sw.Elapsed, DateTimeOffset.UtcNow, reg.IntervalSeconds);
+            LogIfChanged(reg.Name, "Unhealthy", $"{ex.GetType().Name}: {ex.Message}", ex);
         }
+    }
+
+    // A failing check would otherwise log on every run. The local log gets one line when a check's status
+    // changes: a Warning (short message) when it turns Degraded or Unhealthy, an Information line when it
+    // recovers; the stack trace only at Debug. The platform still gets every result in full.
+    internal void LogIfChanged(string name, string status, string? message, Exception? ex)
+    {
+        var previous = _lastStatus.TryGetValue(name, out var p) ? p : "Healthy";
+        _lastStatus[name] = status;
+        if (status == previous) return;
+
+        if (status == "Healthy")
+            _logger.LogInformation("Health check '{Name}' recovered (was {Previous})", name, previous);
+        else
+            _logger.LogWarning("Health check '{Name}' is {Status}: {Message}", name, status,
+                message ?? "no details");
+
+        if (ex is not null && _logger.IsEnabled(LogLevel.Debug))
+            _logger.LogDebug(ex, "Health check '{Name}' threw", name);
     }
 
     // Publishes a combined snapshot of all current check results on the publish interval.
