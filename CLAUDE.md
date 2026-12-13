@@ -29,7 +29,11 @@ Consumers call two extension methods in `Extensions/MetriqueeExtensions.cs`:
 
 ### Sink abstraction
 
-All collected data flows through `IIngestSink` (in `Abstractions/`), which has four track methods: `TrackHttpAsync`, `TrackExceptionAsync`, `TrackMetricsAsync`, `TrackHealthAsync`. The default implementation (`Sinks/LoggerIngestSink`) writes to `ILogger`. Custom sinks (e.g., HTTP-based transport to a central ingest API) can replace it via DI.
+All collected telemetry flows through `IIngestSink` (in `Abstractions/`), which has four track methods: `TrackHttpAsync`, `TrackExceptionAsync`, `TrackMetricsAsync`, `TrackHealthAsync`. The only implementation is `Sinks/SenderIngestSink`, which sends to the platform when `Sender.ConnectionString` is set and is idle otherwise. Tests replace it with a recording sink.
+
+### Console logs
+
+`Logging/MetriqueeConsoleFormatter` is a `ConsoleFormatter` for the app's own `ILogger` output (coloured, Serilog-like, one line per entry; `ConsoleOptions`). `AddMetriquee` registers it and, with `Console.ReplaceDefaultLogger`, clears the host's default providers. `HttpLoggingMiddleware` writes one `Metriquee.Http` line per request. Sending logs to the platform comes with plan item 3.2.
 
 ### Data flow
 
@@ -44,6 +48,7 @@ All collected data flows through `IIngestSink` (in `Abstractions/`), which has f
 - `ExceptionOptions` — toggle exception logging, stack trace limits, excluded exception types
 - `MetricsOptions` — toggle and interval
 - `HealthOptions` — toggle and interval
+- `ConsoleOptions` — console formatter on/off, replace default providers, theme, timestamp format, trace id
 - `BatchOptions` — batch size, payload limit, flush interval, queue limit, request timeout (used by the sender sink: `MaxBatchSize` triggers a flush, `FlushIntervalSeconds` drives the periodic send, `MaxPayloadSizeMb` splits oversized batches, `MaxQueueSize` bounds the in-memory queue, oldest dropped and counted). `SenderIngestSink` retries temporary failures with backoff and a circuit breaker; see its class comment
 
 ### Key conventions

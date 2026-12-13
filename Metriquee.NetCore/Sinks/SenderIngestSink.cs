@@ -81,6 +81,8 @@ internal sealed class SenderIngestSink(
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
+        // No connection string: telemetry stays in the app (events are not even queued).
+        if (!Options.Sender.IsConfigured) return Task.CompletedTask;
         _loop = Task.Run(() => RunAsync(_cts.Token), CancellationToken.None);
         return Task.CompletedTask;
     }
@@ -89,6 +91,8 @@ internal sealed class SenderIngestSink(
 
     private ValueTask Enqueue(object evt)
     {
+        if (!Options.Sender.IsConfigured) return ValueTask.CompletedTask;
+
         _queue.Enqueue(evt);
         var queued = Interlocked.Increment(ref _queued);
 

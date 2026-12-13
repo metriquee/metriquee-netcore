@@ -19,7 +19,8 @@ dotnet add package Metriquee.NetCore
 
 ## Quick start
 
-Two lines — logs everything to `ILogger`:
+Two lines: coloured console logs at once, and telemetry to Metriquee once a connection string is set
+(next section):
 
 ```csharp
 using Metriquee.NetCore.Extensions;
@@ -34,24 +35,31 @@ app.Run();
 
 ## Send to an ingest API
 
-Enable the sender sink and paste the **connection string** you got when you registered the app in the
-Metriquee dashboard:
+Paste the **connection string** you got when you registered the app in the Metriquee dashboard.
+Telemetry (HTTP requests, exceptions, metrics, health) is sent as soon as it is set; without it
+nothing leaves the app.
 
 ```csharp
 builder.Services.AddMetriquee(opts =>
 {
-    opts.Sender.EnableLoggerSink = false;   // turn off local logging
-    opts.Sender.EnableSenderSink = true;    // turn on HTTP transport
-    opts.Sender.ConnectionString = "https://mq_live_abc123@ingest.example.com";
+    opts.Sender.ConnectionString = "https://mq_live_abc123@metriquee.example.com/ingest";
 });
 ```
 
-| `EnableLoggerSink` | `EnableSenderSink` | Result |
-|--------------------|--------------------|--------|
-| `true` (default)   | `false` (default)  | Logger only |
-| `false`            | `true`             | Sender only |
-| `true`             | `true`             | Both |
-| `false`            | `false`            | No-op |
+## Console logs
+
+`AddMetriquee` also formats the app's own `ILogger` output: one coloured line per entry, with the
+message's values highlighted, the trace id of the current request, and exceptions laid out below the
+line. Each request gets one line (`HTTP GET /orders responded 200 in 12 ms`, category
+`Metriquee.Http`; 4xx as Warning, 5xx as Error).
+
+```
+[12:04:31 INF] Hosting.Lifetime Now listening on: http://localhost:5000
+[12:04:33 INF] Metriquee.Http HTTP GET /orders responded 200 in 12 ms (trace 4bf92f3577b34da6a3ce929d0e0e4736)
+[12:04:35 WRN] Orders.Service Order 42 for ada is late (trace 1c0f…)
+```
+
+Level filters are the standard `Logging:LogLevel` settings (e.g. `"Metriquee.Http": "Warning"`).
 
 ## Custom health checks
 
@@ -88,9 +96,17 @@ All settings live on `MetriqueeOptions`, passed to `AddMetriquee(opts => ...)` o
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `EnableLoggerSink` | `true`  | Write events to `ILogger` |
-| `EnableSenderSink` | `false` | Send events to the ingest API over HTTP |
-| `ConnectionString` | `""`    | Combined `scheme://<apiKey>@host` — endpoint + key (required for sender) |
+| `ConnectionString` | `""` | Combined `scheme://<apiKey>@host[:port][/path]`: endpoint and key. Telemetry is sent only when it is set |
+
+**Console** — `opts.Console`
+
+| Property | Default | Description |
+|----------|---------|-------------|
+| `Enabled` | `true` | Format console logs with the Metriquee formatter |
+| `ReplaceDefaultLogger` | `true` | Remove the host's default providers (console, debug, event source, event log) so this console is the only output; `false` keeps them and only changes the console format. Read from the `AddMetriquee` lambda |
+| `Theme` | `Dark` | `Dark`, `Light` or `None` (no colours; also when `NO_COLOR` is set) |
+| `TimestampFormat` | `HH:mm:ss` | Time at the start of each line |
+| `ShowTraceId` | `true` | Append the current trace id to lines logged inside a request |
 
 **Resource tags** — `opts.Resource`
 
@@ -151,7 +167,8 @@ builder.Services.AddMetriquee(opts =>
 ```json
 {
   "Metriquee": {
-    "Sender":     { "EnableSenderSink": true, "ConnectionString": "https://mq_live_abc123@ingest.example.com" },
+    "Sender":     { "ConnectionString": "https://mq_live_abc123@metriquee.example.com/ingest" },
+    "Console":    { "Theme": "Dark", "ShowTraceId": true },
     "Http":       { "ShouldCaptureRequestBody": true, "MaxBodyBytes": 32768, "MaskedFields": ["password", "secret"] },
     "Exceptions": { "MaxStackTraceLines": 100 },
     "Metrics":    { "IntervalSeconds": 30 },

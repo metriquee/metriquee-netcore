@@ -9,4 +9,5 @@ public sealed record MetriqueeOptions
     public BatchOptions Batch { get; set; } = new();
     public SenderOptions Sender { get; set; } = new();
     public ResourceOptions Resource { get; set; } = new();
+    public ConsoleOptions Console { get; set; } = new();
 }

@@ -6,6 +6,7 @@ using Metriquee.NetCore.Internal;
 using Metriquee.NetCore.Models;
 using Metriquee.NetCore.Options;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Metriquee.NetCore.Middleware;
@@ -14,8 +15,13 @@ internal sealed class HttpLoggingMiddleware(
     RequestDelegate next,
     IOptions<MetriqueeOptions> options,
     IIngestSink sink,
-    RequestCounters counters)
+    RequestCounters counters,
+    ILoggerFactory loggerFactory)
 {
+    // One line per request in the app's log (5xx as Error, 4xx as Warning). Filter it with
+    // Logging:LogLevel:Metriquee.Http like any other category.
+    private readonly ILogger _requestLog = loggerFactory.CreateLogger("Metriquee.Http");
+
     public async Task Invoke(HttpContext context)
     {
         var opt = options.Value;
@@ -117,11 +123,23 @@ internal sealed class HttpLoggingMiddleware(
                 TraceId = traceId
             };
 
+            LogRequest(httpEvent);
             await sink.TrackHttpAsync(httpEvent);
         });
 
         // No finally block restoring the stream — OnCompleted handles it.
         await next(context);
+    }
+
+    private void LogRequest(HttpEvent evt)
+    {
+        var level = evt.StatusCode >= 500 ? LogLevel.Error
+            : evt.StatusCode >= 400 ? LogLevel.Warning
+            : LogLevel.Information;
+        if (!_requestLog.IsEnabled(level)) return;
+
+        _requestLog.Log(level, "HTTP {Method} {Path} responded {StatusCode} in {Elapsed} ms",
+            evt.Method, evt.Path, evt.StatusCode, evt.DurationMs);
     }
 
     private static ReadOnlyDictionary<string, string?[]> FilterHeaders(IHeaderDictionary headers,

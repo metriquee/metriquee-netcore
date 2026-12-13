@@ -1,6 +1,7 @@
 using System.Reflection;
 using Metriquee.NetCore.Abstractions;
 using Metriquee.NetCore.Internal;
+using Metriquee.NetCore.Logging;
 using Metriquee.NetCore.Middleware;
 using Metriquee.NetCore.Options;
 using Metriquee.NetCore.Services;
@@ -9,6 +10,8 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Console;
 using Microsoft.Extensions.Options;
 
 namespace Metriquee.NetCore.Extensions;
@@ -20,10 +23,9 @@ public static class MetriqueeExtensions
         Action<MetriqueeOptions>? configure = null)
     {
         services.AddOptions<MetriqueeOptions>()
-            .Validate(o => !o.Sender.EnableSenderSink ||
+            .Validate(o => !o.Sender.IsConfigured ||
                            SenderConnectionString.TryParse(o.Sender.ConnectionString, out _, out _),
-                "Sender sink is enabled but Sender.ConnectionString is missing or invalid " +
-                "(expected scheme://<apiKey>@host).")
+                "Sender.ConnectionString is invalid (expected scheme://<apiKey>@host[/path]).")
             // Auto-fill resource tags left blank after the user's configure runs. Only fills empties,
             // so an explicit opts.Resource.* always wins.
             .PostConfigure<IHostEnvironment>((o, hostEnv) =>
@@ -36,6 +38,7 @@ public static class MetriqueeExtensions
                     o.Resource.Release = DefaultRelease();
             })
             .ValidateOnStart();
+        var probe = new MetriqueeOptions();
         if (configure is not null)
         {
             services.Configure(configure);
@@ -44,7 +47,6 @@ public static class MetriqueeExtensions
             // checker types, then register each enabled one in DI as scoped (so a check can
             // depend on scoped services such as a DbContext). The hosted service reads the real
             // names/intervals later from IOptions<MetriqueeOptions>.
-            var probe = new MetriqueeOptions();
             configure(probe);
             foreach (var checker in probe.Health.Checkers.Where(c => c.IsEnabled))
                 services.TryAddScoped(checker.CheckerType);
@@ -57,51 +59,38 @@ public static class MetriqueeExtensions
             .ConfigureHttpClient((sp, client) => client.Timeout = TimeSpan.FromSeconds(Math.Max(1,
                 sp.GetRequiredService<IOptions<MetriqueeOptions>>().Value.Batch.RequestTimeoutSeconds)));
 
-        services.TryAddSingleton<IIngestSink>(sp =>
-        {
-            var options = sp.GetRequiredService<IOptions<MetriqueeOptions>>().Value;
+        // Telemetry (HTTP, exceptions, metrics, health) goes only to the platform, and only when
+        // Sender.ConnectionString is set; the sender is idle otherwise. A custom IIngestSink registered
+        // before AddMetriquee wins (tests use one).
+        services.TryAddSingleton<SenderIngestSink>(sp => ActivatorUtilities.CreateInstance<SenderIngestSink>(sp));
+        services.TryAddSingleton<IIngestSink>(sp => sp.GetRequiredService<SenderIngestSink>());
+        services.AddHostedService(sp => sp.GetRequiredService<SenderIngestSink>());
 
-            var loggerSink = ActivatorUtilities.CreateInstance<LoggerIngestSink>(sp);
-            var senderSink = ActivatorUtilities.CreateInstance<SenderIngestSink>(sp);
-
-            return options.Sender switch
-            {
-                { EnableLoggerSink: true, EnableSenderSink: false } => loggerSink,
-                { EnableLoggerSink: false, EnableSenderSink: true } => senderSink,
-                { EnableLoggerSink: true, EnableSenderSink: true } =>
-                    new CompositeIngestSink([
-                        loggerSink, senderSink
-                    ]),
-                _ => new CompositeIngestSink([])
-            };
-        });
-
-        services.AddSingleton<IHostedService>(sp =>
-        {
-            var opts = sp.GetRequiredService<IOptions<MetriqueeOptions>>().Value;
-            if (!opts.Sender.EnableSenderSink)
-                return NoOpHostedService.Instance;
-
-            var sink = sp.GetRequiredService<IIngestSink>();
-
-            // Extract the SenderIngestSink from composite or direct
-            if (sink is SenderIngestSink httpSink)
-                return httpSink;
-
-            if (sink is CompositeIngestSink composite)
-            {
-                var inner = composite.GetSink<SenderIngestSink>();
-                if (inner is not null)
-                    return inner;
-            }
-
-            return NoOpHostedService.Instance;
-        });
+        // The app's own ILogger output: the Metriquee console formatter.
+        services.AddMetriqueeConsole(probe.Console);
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, MetricsCollectorHostedService>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, HealthPublisherHostedService>());
 
         return services;
+    }
+
+    private static void AddMetriqueeConsole(this IServiceCollection services, ConsoleOptions console)
+    {
+        services.AddLogging(logging =>
+        {
+            if (console.Enabled && console.ReplaceDefaultLogger) logging.ClearProviders();
+            logging.AddConsole();
+            logging.AddConsoleFormatter<MetriqueeConsoleFormatter, ConsoleFormatterOptions>();
+        });
+
+        // Chosen at runtime, so Console.Enabled from appsettings is honoured too.
+        services.AddSingleton<IConfigureOptions<ConsoleLoggerOptions>>(sp =>
+            new ConfigureOptions<ConsoleLoggerOptions>(o =>
+            {
+                if (sp.GetRequiredService<IOptions<MetriqueeOptions>>().Value.Console.Enabled)
+                    o.FormatterName = MetriqueeConsoleFormatter.FormatterName;
+            }));
     }
 
     public static IApplicationBuilder UseMetriquee(this IApplicationBuilder app)
