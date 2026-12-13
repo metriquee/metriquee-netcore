@@ -1,12 +1,11 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net9.0</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
-        <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+        <!-- The package is built only by CI on a v* tag: dotnet pack -p:Version=<tag> (see RELEASE.MD). -->
         <PackageId>Metriquee.NetCore</PackageId>
-        <Version>1.0.4</Version>
         <Title>Logging, Tracking, Monitoring all in one solution</Title>
         <Authors>Hamid Musayev</Authors>
         <Description>Drop-in middleware that automatically monitors your ASP.NET Core app. It tracks:

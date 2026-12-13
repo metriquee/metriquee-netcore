@@ -12,6 +12,13 @@ namespace Metriquee.NetCore.Internal;
 /// </summary>
 internal static class BodyCapture
 {
+    // What happened to a body; sent next to it so the dashboard can say why a body is missing or cut.
+    public const string StatusFull = "full";
+    public const string StatusTruncated = "truncated";
+    public const string StatusBinary = "binary";
+    public const string StatusTooLarge = "too_large";
+    public const string StatusUnmaskable = "unmaskable";
+
     /// <summary>
     ///     Bodies are read up to this size so they can be masked as a whole. Larger bodies are not sent.
     ///     This is a read limit for masking only; what is stored is capped by <see cref="HttpOptions.MaxBodyBytes" />.
@@ -61,23 +68,35 @@ internal static class BodyCapture
     ///     Masks, then truncates a body. <paramref name="totalBytes" /> is the body's full size, which may
     ///     exceed what was read.
     /// </summary>
-    public static string? Process(string? body, long totalBytes, string? contentType, HttpOptions options)
+    public static string? Process(string? body, long totalBytes, string? contentType, HttpOptions options) =>
+        ProcessWithStatus(body, totalBytes, contentType, options).Text;
+
+    /// <summary>As <see cref="Process" />, also saying whether the body is whole, cut, or not sent.</summary>
+    public static CapturedBody ProcessWithStatus(string? body, long totalBytes, string? contentType,
+        HttpOptions options)
     {
-        if (string.IsNullOrEmpty(body)) return null;
-        if (totalBytes > MaskReadLimitBytes) return OmittedMarker(totalBytes);
+        if (string.IsNullOrEmpty(body)) return CapturedBody.None;
+        if (totalBytes > MaskReadLimitBytes) return new CapturedBody(OmittedMarker(totalBytes), StatusTooLarge);
 
         string masked;
         if (IsFormUrlEncoded(contentType))
-            masked = MaskForm(body, options.MaskedFields);
+            masked = SensitiveNames.MaskPairs(body, options.MaskedFields);
         else if (TryMaskJson(body, options.MaskedFields, out var json))
             masked = json;
         else if (IsJson(contentType))
             // Declared JSON that does not parse could still hold secrets in a shape we cannot see.
-            return UnmaskableMarker;
+            return new CapturedBody(UnmaskableMarker, StatusUnmaskable);
         else
             masked = body;
 
-        return TruncateToUtf8Bytes(masked, options.MaxBodyBytes);
+        return Truncated(masked, options.MaxBodyBytes);
+    }
+
+    /// <summary>Cuts text at the stored-size limit and says whether it was cut.</summary>
+    public static CapturedBody Truncated(string text, int maxBytes)
+    {
+        var cut = TruncateToUtf8Bytes(text, maxBytes);
+        return new CapturedBody(cut, cut.Length < text.Length ? StatusTruncated : StatusFull);
     }
 
     public static string FormatSize(long bytes)
@@ -149,7 +168,7 @@ internal static class BodyCapture
         if (node is JsonObject obj)
         {
             foreach (var prop in obj.ToList())
-                if (maskedFields.Contains(prop.Key))
+                if (SensitiveNames.IsSensitive(prop.Key, maskedFields))
                     obj[prop.Key] = MaskedValue;
                 else if (prop.Value is not null)
                     MaskNode(prop.Value, maskedFields);
@@ -159,33 +178,6 @@ internal static class BodyCapture
             foreach (var item in arr)
                 if (item is not null)
                     MaskNode(item, maskedFields);
-        }
-    }
-
-    // key=value&key2=value2 — values of masked keys become ***; everything else is kept byte for byte.
-    private static string MaskForm(string body, HashSet<string> maskedFields)
-    {
-        var pairs = body.Split('&');
-        for (var i = 0; i < pairs.Length; i++)
-        {
-            var eq = pairs[i].IndexOf('=');
-            var rawKey = eq >= 0 ? pairs[i][..eq] : pairs[i];
-            if (maskedFields.Contains(DecodeFormComponent(rawKey)))
-                pairs[i] = rawKey + "=" + MaskedValue;
-        }
-
-        return string.Join('&', pairs);
-    }
-
-    private static string DecodeFormComponent(string value)
-    {
-        try
-        {
-            return Uri.UnescapeDataString(value.Replace('+', ' '));
-        }
-        catch (UriFormatException)
-        {
-            return value;
         }
     }
 }

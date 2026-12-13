@@ -8,22 +8,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 # Build
 dotnet build Metriquee.sln
 
-# Build release (also generates the NuGet package via GeneratePackageOnBuild)
-dotnet build Metriquee.sln -c Release
-
-# Pack explicitly
-dotnet pack Metriquee.NetCore/Metriquee.NetCore.csproj -c Release
-
-# Push (supply the API key via env/CI secret — never inline it)
-dotnet nuget push "Metriquee.NetCore\bin\Release\Metriquee.NetCore.*.nupkg" \
-  --api-key "$NUGET_API_KEY" --source <your-nuget-source> --skip-duplicate
+# Local package check (never pushed by hand; releases are CI-only, see RELEASE.MD)
+dotnet pack Metriquee.NetCore/Metriquee.NetCore.csproj -c Release -p:Version=0.0.0-local -o ./artifacts
 ```
+
+Releases: push a `v*` tag; CI packs with the tag as the version and publishes through nuget.org
+Trusted Publishing (no API key). The csproj has no `<Version>` and does not pack on build.
 
 Tests: `dotnet test Metriquee.sln` (`Metriquee.NetCore.Tests`, xUnit; HTTP capture is exercised through an in-memory TestServer host).
 
 ## Architecture
 
-This is a .NET 9 NuGet package library (`Metriquee.NetCore`) that provides ASP.NET Core middleware for automatic application monitoring. It tracks HTTP requests, exceptions, runtime metrics (CPU, memory, GC, thread pool), and health status. It is **not** a runnable application — it's consumed by other ASP.NET Core apps.
+This is a .NET 10 NuGet package library (`Metriquee.NetCore`) that provides ASP.NET Core middleware for automatic application monitoring. It tracks HTTP requests, exceptions, runtime metrics (CPU, memory, GC, thread pool), and health status. It is **not** a runnable application — it's consumed by other ASP.NET Core apps.
 
 ### Consumer integration point
 
@@ -33,7 +29,11 @@ Consumers call two extension methods in `Extensions/MetriqueeExtensions.cs`:
 
 ### Sink abstraction
 
-All collected data flows through `IIngestSink` (in `Abstractions/`), which has four track methods: `TrackHttpAsync`, `TrackExceptionAsync`, `TrackMetricsAsync`, `TrackHealthAsync`. The default implementation (`Sinks/LoggerIngestSink`) writes to `ILogger`. Custom sinks (e.g., HTTP-based transport to a central ingest API) can replace it via DI.
+All collected telemetry flows through `IIngestSink` (in `Abstractions/`), which has four track methods: `TrackHttpAsync`, `TrackExceptionAsync`, `TrackMetricsAsync`, `TrackHealthAsync`. The only implementation is `Sinks/SenderIngestSink`, which sends to the platform when `Sender.ConnectionString` is set and is idle otherwise. Tests replace it with a recording sink.
+
+### Console logs
+
+`Logging/MetriqueeConsoleFormatter` is a `ConsoleFormatter` for the app's own `ILogger` output (coloured, Serilog-like, one line per entry; `ConsoleOptions`). `AddMetriquee` registers it and, with `Console.ReplaceDefaultLogger`, clears the host's default providers. `HttpLoggingMiddleware` writes one `Metriquee.Http` line per request. Sending logs to the platform comes with plan item 3.2.
 
 ### Data flow
 
@@ -48,7 +48,8 @@ All collected data flows through `IIngestSink` (in `Abstractions/`), which has f
 - `ExceptionOptions` — toggle exception logging, stack trace limits, excluded exception types
 - `MetricsOptions` — toggle and interval
 - `HealthOptions` — toggle and interval
-- `BatchOptions` — batch size, payload limit, flush interval (used by the sender sink: `MaxBatchSize` triggers a flush, `FlushIntervalSeconds` drives the periodic timer, `MaxPayloadSizeMb` splits oversized batches)
+- `ConsoleOptions` — console formatter on/off, replace default providers, theme, timestamp format, trace id
+- `BatchOptions` — batch size, payload limit, flush interval, queue limit, request timeout (used by the sender sink: `MaxBatchSize` triggers a flush, `FlushIntervalSeconds` drives the periodic send, `MaxPayloadSizeMb` splits oversized batches, `MaxQueueSize` bounds the in-memory queue, oldest dropped and counted). `SenderIngestSink` retries temporary failures with backoff and a circuit breaker; see its class comment
 
 ### Key conventions
 
@@ -59,7 +60,5 @@ All collected data flows through `IIngestSink` (in `Abstractions/`), which has f
 
 ## Security Note
 
-`RELEASE.MD` previously contained a cleartext NuGet API key in the `dotnet nuget push` command. It
-has been replaced with a `$NUGET_API_KEY` placeholder, but the original key is still in git history —
-**rotate it** and supply the key via an environment variable or CI secret going forward. Never inline
-publish credentials in tracked files.
+Never put publish credentials in tracked files. The NuGet key that was once in `RELEASE.MD` (still in
+git history) no longer exists; publishing uses Trusted Publishing only.

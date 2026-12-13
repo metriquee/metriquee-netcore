@@ -16,21 +16,23 @@ internal static class RequestBodyReader
 {
     private const int CopyBufferBytes = 16 * 1024;
 
-    public static async Task<string?> ReadAsync(HttpRequest request, HttpOptions options, CancellationToken ct)
+    public static async Task<CapturedBody> ReadAsync(HttpRequest request, HttpOptions options, CancellationToken ct)
     {
         var contentType = request.ContentType;
-        if (contentType is null) return null;
+        if (contentType is null) return CapturedBody.None;
 
         if (BodyCapture.MediaType(contentType) == "multipart/form-data")
             return await SummarizeMultipartAsync(request, contentType, options, ct);
 
         if (!BodyCapture.IsCapturedContentType(contentType, options))
             // Binary bodies are never read: record what it was and how big, if declared.
-            return BodyCapture.BinaryMarker(contentType, request.ContentLength);
+            return new CapturedBody(BodyCapture.BinaryMarker(contentType, request.ContentLength),
+                BodyCapture.StatusBinary);
 
         // A declared size over the limit is decided without reading a byte.
         if (request.ContentLength > BodyCapture.MaskReadLimitBytes)
-            return BodyCapture.OmittedMarker(request.ContentLength.Value);
+            return new CapturedBody(BodyCapture.OmittedMarker(request.ContentLength.Value),
+                BodyCapture.StatusTooLarge);
 
         // No buffer limit: capping EnableBuffering would make it throw (and fail the request) on a body
         // larger than the cap. Only the prefix we read is buffered; the app streams the rest as usual.
@@ -43,10 +45,11 @@ internal static class RequestBodyReader
             try
             {
                 var read = await ReadUpToAsync(request.Body, buffer, BodyCapture.MaskReadLimitBytes + 1, ct);
-                if (read > BodyCapture.MaskReadLimitBytes) return BodyCapture.OmittedOverLimitMarker;
+                if (read > BodyCapture.MaskReadLimitBytes)
+                    return new CapturedBody(BodyCapture.OmittedOverLimitMarker, BodyCapture.StatusTooLarge);
 
                 var body = Encoding.UTF8.GetString(buffer, 0, read);
-                return BodyCapture.Process(body, read, contentType, options);
+                return BodyCapture.ProcessWithStatus(body, read, contentType, options);
             }
             finally
             {
@@ -63,7 +66,7 @@ internal static class RequestBodyReader
     ///     multipart/form-data: only part names, file names, content types and sizes are recorded; field
     ///     values are masked and file contents are skipped, never kept. Reading stops at the limit.
     /// </summary>
-    private static async Task<string> SummarizeMultipartAsync(HttpRequest request, string contentType,
+    private static async Task<CapturedBody> SummarizeMultipartAsync(HttpRequest request, string contentType,
         HttpOptions options, CancellationToken ct)
     {
         var header = new StringBuilder("[multipart/form-data");
@@ -72,7 +75,7 @@ internal static class RequestBodyReader
 
         if (!MediaTypeHeaderValue.TryParse(contentType, out var mediaType) ||
             HeaderUtilities.RemoveQuotes(mediaType.Boundary).Value is not { Length: > 0 } boundary)
-            return header.ToString();
+            return new CapturedBody(header.ToString(), BodyCapture.StatusFull);
 
         var lines = new List<string> { header.ToString() };
 
@@ -120,7 +123,7 @@ internal static class RequestBodyReader
             request.Body.Position = 0;
         }
 
-        return BodyCapture.TruncateToUtf8Bytes(string.Join('\n', lines), options.MaxBodyBytes);
+        return BodyCapture.Truncated(string.Join('\n', lines), options.MaxBodyBytes);
     }
 
     // Drains a section without keeping its bytes; stops once the request has been read past the limit.

@@ -1,6 +1,6 @@
 # Metriquee.NetCore
 
-**.NET 9 · ASP.NET Core · MIT**
+**.NET 10 · ASP.NET Core · MIT**
 
 Drop-in middleware that automatically monitors your ASP.NET Core app:
 
@@ -19,7 +19,8 @@ dotnet add package Metriquee.NetCore
 
 ## Quick start
 
-Two lines — logs everything to `ILogger`:
+Two lines: coloured console logs at once, and telemetry to Metriquee once a connection string is set
+(next section):
 
 ```csharp
 using Metriquee.NetCore.Extensions;
@@ -34,24 +35,31 @@ app.Run();
 
 ## Send to an ingest API
 
-Enable the sender sink and paste the **connection string** you got when you registered the app in the
-Metriquee dashboard:
+Paste the **connection string** you got when you registered the app in the Metriquee dashboard.
+Telemetry (HTTP requests, exceptions, metrics, health) is sent as soon as it is set; without it
+nothing leaves the app.
 
 ```csharp
 builder.Services.AddMetriquee(opts =>
 {
-    opts.Sender.EnableLoggerSink = false;   // turn off local logging
-    opts.Sender.EnableSenderSink = true;    // turn on HTTP transport
-    opts.Sender.ConnectionString = "https://mq_live_abc123@ingest.example.com";
+    opts.Sender.ConnectionString = "https://mq_live_abc123@metriquee.example.com/ingest";
 });
 ```
 
-| `EnableLoggerSink` | `EnableSenderSink` | Result |
-|--------------------|--------------------|--------|
-| `true` (default)   | `false` (default)  | Logger only |
-| `false`            | `true`             | Sender only |
-| `true`             | `true`             | Both |
-| `false`            | `false`            | No-op |
+## Console logs
+
+`AddMetriquee` also formats the app's own `ILogger` output: one coloured line per entry, with the
+message's values highlighted, the trace id of the current request, and exceptions laid out below the
+line. Each request gets one line (`HTTP GET /orders responded 200 in 12 ms`, category
+`Metriquee.Http`; 4xx as Warning, 5xx as Error).
+
+```
+[12:04:31 INF] Hosting.Lifetime Now listening on: http://localhost:5000
+[12:04:33 INF] Metriquee.Http HTTP GET /orders responded 200 in 12 ms (trace 4bf92f3577b34da6a3ce929d0e0e4736)
+[12:04:35 WRN] Orders.Service Order 42 for ada is late (trace 1c0f…)
+```
+
+Level filters are the standard `Logging:LogLevel` settings (e.g. `"Metriquee.Http": "Warning"`).
 
 ## Custom health checks
 
@@ -88,9 +96,17 @@ All settings live on `MetriqueeOptions`, passed to `AddMetriquee(opts => ...)` o
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `EnableLoggerSink` | `true`  | Write events to `ILogger` |
-| `EnableSenderSink` | `false` | Send events to the ingest API over HTTP |
-| `ConnectionString` | `""`    | Combined `scheme://<apiKey>@host` — endpoint + key (required for sender) |
+| `ConnectionString` | `""` | Combined `scheme://<apiKey>@host[:port][/path]`: endpoint and key. Telemetry is sent only when it is set |
+
+**Console** — `opts.Console`
+
+| Property | Default | Description |
+|----------|---------|-------------|
+| `Enabled` | `true` | Format console logs with the Metriquee formatter |
+| `ReplaceDefaultLogger` | `true` | Remove the host's default providers (console, debug, event source, event log) so this console is the only output; `false` keeps them and only changes the console format. Read from the `AddMetriquee` lambda |
+| `Theme` | `Dark` | `Dark`, `Light` or `None` (no colours; also when `NO_COLOR` is set) |
+| `TimestampFormat` | `HH:mm:ss` | Time at the start of each line |
+| `ShowTraceId` | `true` | Append the current trace id to lines logged inside a request |
 
 **Resource tags** — `opts.Resource`
 
@@ -121,8 +137,8 @@ builder.Services.AddMetriquee(opts =>
 | `MaxBodyBytes` | `32768` (32 KB) | Max stored bytes per body, request and response separately (rest truncated after masking). Capped at 128 KB: larger values are lowered |
 | `CapturedContentTypes` | `application/json`, `*+json`, `text/*`, `application/xml`, `*+xml`, `application/x-www-form-urlencoded` | Only bodies of these types are captured; others are recorded as `[binary: <type>, <size>]`, bodies without a Content-Type are skipped |
 | `ExcludedPaths` | empty | Path prefixes to skip (case-insensitive) |
-| `SensitiveHeaders` | `Authorization, Cookie, Set-Cookie` | Header values replaced with `***` |
-| `MaskedFields` | `password` | JSON (recursive) and form-urlencoded field values replaced with `***` |
+| `SensitiveHeaders` | `Authorization, Cookie, Set-Cookie, X-Api-Key, Proxy-Authorization` | Header values replaced with `***` (a header whose name matches `MaskedFields` is masked too) |
+| `MaskedFields` | `password, passwd, pwd, secret, token, access_token, refresh_token, apikey, api_key, authorization, cardnumber, cvv, cvc, pin, iban, ssn, otp, privatekey, clientsecret, connectionstring` | Values replaced with `***` in JSON (any depth) and form bodies, and in the query string of `Referer`. Case and separators are ignored and matching is partial (`user_password`, `accessToken`); entries of three letters or fewer must be a whole word (`userPin` matches `pin`, `shipping` does not). Use `Add`/`Remove` to change the list |
 
 **Exceptions** — `opts.Exceptions`
 
@@ -142,13 +158,17 @@ builder.Services.AddMetriquee(opts =>
 | `Batch.MaxBatchSize` | `100` | Events before an automatic flush (sender) |
 | `Batch.MaxPayloadSizeMb` | `2` | Split batches larger than this (max `10`: the platform rejects larger requests; bigger values are lowered to 10) |
 | `Batch.FlushIntervalSeconds` | `5` | Seconds between periodic flushes |
+| `Batch.CompressPayload` | `true` | Send batches gzip-compressed (the size limits apply to the uncompressed JSON) |
+| `Batch.RequestTimeoutSeconds` | `10` | Timeout of one request to the ingest API (a timeout is retried) |
+| `Batch.MaxQueueSize` | `10000` | Events kept in memory while waiting to be sent; when full the oldest are dropped and the count is shown on the app's overview |
 
 ### Via appsettings.json
 
 ```json
 {
   "Metriquee": {
-    "Sender":     { "EnableSenderSink": true, "ConnectionString": "https://mq_live_abc123@ingest.example.com" },
+    "Sender":     { "ConnectionString": "https://mq_live_abc123@metriquee.example.com/ingest" },
+    "Console":    { "Theme": "Dark", "ShowTraceId": true },
     "Http":       { "ShouldCaptureRequestBody": true, "MaxBodyBytes": 32768, "MaskedFields": ["password", "secret"] },
     "Exceptions": { "MaxStackTraceLines": 100 },
     "Metrics":    { "IntervalSeconds": 30 },
@@ -172,5 +192,16 @@ builder.Services.Configure<Metriquee.NetCore.Options.MetriqueeOptions>(
   Request bodies are never read past 1 MB (a larger declared `Content-Length` is not read at all),
   and the application still receives the full body. For `multipart/form-data` only part names, file
   names, content types and sizes are recorded; field values are masked and file contents are skipped.
+- **Sizes and body status** — every HTTP event carries the real request and response size (the
+  declared `Content-Length`, else the bytes counted on the stream) and, for captured bodies, a status:
+  `full`, `truncated` (cut at `MaxBodyBytes`), `binary` (content type not captured), `too_large` or
+  `unmaskable` (not sent). The dashboard shows it next to the body.
+- **Delivery** — events wait in a bounded in-memory queue (`Batch.MaxQueueSize`). Temporary failures
+  (network, timeout, 408, 429, 5xx) are retried with exponential backoff and jitter, honouring
+  `Retry-After`; when the ingest API stays unreachable, sending pauses (30 seconds, doubling up to
+  5 minutes) and the batch is kept. Other rejections (400, 401, 413) are not retried; a rejected key
+  is logged once. When the queue is full the oldest events are dropped, and the number dropped is sent
+  with the next batch so the app's overview shows it. The queue is flushed on shutdown; nothing is
+  written to disk.
 - **Trace ID** — taken from `Activity.Current` (falls back to `HttpContext.TraceIdentifier`) so HTTP
   and exception events correlate.
