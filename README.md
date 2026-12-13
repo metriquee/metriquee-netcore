@@ -36,7 +36,7 @@ app.Run();
 ## Send to an ingest API
 
 Paste the **connection string** you got when you registered the app in the Metriquee dashboard.
-Telemetry (HTTP requests, exceptions, metrics, health) is sent as soon as it is set; without it
+Telemetry (HTTP requests, exceptions, logs, metrics, health) is sent as soon as it is set; without it
 nothing leaves the app.
 
 ```csharp
@@ -60,6 +60,18 @@ line. Each request gets one line (`HTTP GET /orders responded 200 in 12 ms`, cat
 ```
 
 Level filters are the standard `Logging:LogLevel` settings (e.g. `"Metriquee.Http": "Warning"`).
+
+## Logs to the platform
+
+With a connection string set, the app's `ILogger` entries also go to Metriquee (the app's **Logs**
+page): level, category, message, structured values and scope values as properties, the exception and
+the trace id, so a request's logs are one click away from the request. Values whose name is sensitive
+(`Http.MaskedFields`, e.g. `password`) are masked in the properties and in the message.
+
+Which levels are sent is set per app in the dashboard, not in `appsettings.json`: by default
+`Information` and above, and `Warning` and above for `Microsoft.*` and `System.*`. The console keeps
+its own `Logging:LogLevel` filters. The SDK's own entries (`Metriquee.*`) are never sent. Turn sending
+off with `opts.Logs.IsEnabled = false`.
 
 ## Custom health checks
 
@@ -107,6 +119,12 @@ All settings live on `MetriqueeOptions`, passed to `AddMetriquee(opts => ...)` o
 | `Theme` | `Dark` | `Dark`, `Light` or `None` (no colours; also when `NO_COLOR` is set) |
 | `TimestampFormat` | `HH:mm:ss` | Time at the start of each line |
 | `ShowTraceId` | `true` | Append the current trace id to lines logged inside a request |
+
+**Logs** — `opts.Logs`
+
+| Property | Default | Description |
+|----------|---------|-------------|
+| `IsEnabled` | `true` | Send the app's `ILogger` entries to the platform (levels are set per app in the dashboard) |
 
 **Resource tags** — `opts.Resource`
 

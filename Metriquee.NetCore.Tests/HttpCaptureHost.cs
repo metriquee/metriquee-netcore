@@ -30,6 +30,14 @@ internal sealed class RecordingSink : IIngestSink
     public ValueTask TrackMetricsAsync(MetricsEvent evt, CancellationToken ct = default) => ValueTask.CompletedTask;
     public ValueTask TrackHealthAsync(HealthEvent evt, CancellationToken ct = default) => ValueTask.CompletedTask;
 
+    public ConcurrentQueue<LogEvent> Logs { get; } = new();
+
+    public ValueTask TrackLogAsync(LogEvent evt, CancellationToken ct = default)
+    {
+        Logs.Enqueue(evt);
+        return ValueTask.CompletedTask;
+    }
+
     public async Task<HttpEvent> FirstAsync()
     {
         await _first.Task.WaitAsync(TimeSpan.FromSeconds(10));
