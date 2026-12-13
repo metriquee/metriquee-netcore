@@ -120,24 +120,9 @@ internal sealed class HttpLoggingMiddleware(
 
     private static async Task<string?> TryReadRequestBody(HttpContext ctx, MetriqueeOptions opt)
     {
-        // No buffer limit: capping it here would make EnableBuffering throw on any body larger
-        // than the *log* cap, failing the request. We only want to log a prefix, never reject.
         try
         {
-            var contentType = ctx.Request.ContentType;
-            if (contentType is null) return null;
-            if (!BodyCapture.IsCapturedContentType(contentType, opt.Http))
-                // Binary bodies are never read: record what it was and how big, if declared.
-                return BodyCapture.BinaryMarker(contentType, ctx.Request.ContentLength);
-
-            ctx.Request.EnableBuffering();
-            ctx.Request.Body.Position = 0;
-
-            using var reader = new StreamReader(ctx.Request.Body, Encoding.UTF8, false, leaveOpen: true);
-            var body = await reader.ReadToEndAsync();
-            ctx.Request.Body.Position = 0;
-
-            return BodyCapture.Process(body, Encoding.UTF8.GetByteCount(body), contentType, opt.Http);
+            return await RequestBodyReader.ReadAsync(ctx.Request, opt.Http, ctx.RequestAborted);
         }
         catch
         {

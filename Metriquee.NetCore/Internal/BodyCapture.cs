@@ -49,6 +49,9 @@ internal static class BodyCapture
         return sizeBytes is { } size ? $"[binary: {mediaType}, {FormatSize(size)}]" : $"[binary: {mediaType}]";
     }
 
+    /// <summary>A body of unknown size (chunked) that turned out to be over the limit while reading.</summary>
+    public static readonly string OmittedOverLimitMarker = $"[body omitted: over {FormatSize(MaskReadLimitBytes)}]";
+
     public static string OmittedMarker(long sizeBytes)
     {
         return $"[body omitted: {FormatSize(sizeBytes)}]";

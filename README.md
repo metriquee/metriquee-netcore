@@ -169,5 +169,8 @@ builder.Services.Configure<Metriquee.NetCore.Options.MetriqueeOptions>(
   Bodies are captured only when enabled; the whole body is masked first and only then truncated to
   `MaxBodyBytes`. A body larger than 1 MB, or a declared JSON body that does not parse (so it cannot
   be masked), is not sent: a short `[body omitted: …]` note is recorded instead.
+  Request bodies are never read past 1 MB (a larger declared `Content-Length` is not read at all),
+  and the application still receives the full body. For `multipart/form-data` only part names, file
+  names, content types and sizes are recorded; field values are masked and file contents are skipped.
 - **Trace ID** — taken from `Activity.Current` (falls back to `HttpContext.TraceIdentifier`) so HTTP
   and exception events correlate.
