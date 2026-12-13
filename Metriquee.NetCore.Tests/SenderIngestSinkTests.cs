@@ -37,6 +37,24 @@ public class SenderIngestSinkTests
     }
 
     [Fact]
+    public async Task Every_event_carries_its_own_id_and_a_retry_resends_it()
+    {
+        var handler = new FakeIngest(HttpStatusCode.BadGateway, HttpStatusCode.Accepted);
+        await using var sink = CreateSink(handler, maxBatch: 2);
+        await sink.StartAsync(CancellationToken.None);
+
+        var first = Http("/a");
+        await sink.TrackHttpAsync(first);
+        await sink.TrackHttpAsync(Http("/b"));
+        await handler.WaitForAsync(2);
+
+        var sent = handler.Requests.Select(r => r.RootElement.GetProperty("httpEvents")[0].GetProperty("id").GetGuid())
+            .ToList();
+        Assert.Equal([first.Id, first.Id], sent);
+        Assert.NotEqual(Guid.Empty, first.Id);
+    }
+
+    [Fact]
     public async Task Rejections_other_than_408_and_429_are_not_retried()
     {
         var handler = new FakeIngest(HttpStatusCode.BadRequest, HttpStatusCode.Accepted);

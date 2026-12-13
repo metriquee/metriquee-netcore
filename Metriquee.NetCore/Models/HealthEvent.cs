@@ -2,6 +2,10 @@ namespace Metriquee.NetCore.Models;
 
 internal sealed record HealthEvent
 {
+    // Stable id, set once when the event is created: a retried batch resends the same ids, so the platform
+    // stores each event once.
+    public Guid Id { get; init; } = Guid.NewGuid();
+
     public required DateTimeOffset Timestamp { get; init; }
 
     public required string Category { get; init; } // "self" | "dependencies"
