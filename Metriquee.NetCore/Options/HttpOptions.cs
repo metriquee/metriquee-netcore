@@ -27,10 +27,11 @@ public sealed record HttpOptions
     // URL paths to exclude from logging (case-insensitive prefix match). Example: "/api/health"
     public HashSet<string> ExcludedPaths { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
-    // Header names whose values will be replaced with "***" in logs. Example: "Authorization"
+    // Header names whose values are replaced with "***" (exact, case-insensitive). A header whose name
+    // matches MaskedFields (e.g. X-Auth-Token) is masked too. Add or remove entries as needed.
     public HashSet<string> SensitiveHeaders { get; set; } = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Authorization", "Cookie", "Set-Cookie"
+        "Authorization", "Cookie", "Set-Cookie", "X-Api-Key", "Proxy-Authorization"
     };
 
     // Content types whose bodies are captured (case-insensitive). Entries are exact media types,
@@ -42,9 +43,14 @@ public sealed record HttpOptions
         "application/json", "*+json", "text/*", "application/xml", "*+xml", "application/x-www-form-urlencoded"
     };
 
-    // JSON field names whose values will be replaced with "***" in logged bodies (case-insensitive). Example: "password"
+    // Names whose values are replaced with "***": JSON fields (at any depth), form fields, query string
+    // parameters in URL headers such as Referer, and header names. Matching ignores case and separators and
+    // is partial ("user_password", "accessToken" match); entries of three letters or fewer must be a whole
+    // word ("userPin" matches "pin", "shipping" does not). Add or remove entries as needed.
     public HashSet<string> MaskedFields { get; set; } = new(StringComparer.OrdinalIgnoreCase)
     {
-        "password"
+        "password", "passwd", "pwd", "secret", "token", "access_token", "refresh_token", "apikey", "api_key",
+        "authorization", "cardnumber", "cvv", "cvc", "pin", "iban", "ssn", "otp", "privatekey", "clientsecret",
+        "connectionstring"
     };
 }

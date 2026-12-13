@@ -110,8 +110,12 @@ internal sealed class HttpLoggingMiddleware(
     {
         var dict = new Dictionary<string, string?[]>(StringComparer.OrdinalIgnoreCase);
         foreach (var kv in headers)
-            if (opt.Http.SensitiveHeaders.Contains(kv.Key))
-                dict[kv.Key] = ["***"];
+            if (opt.Http.SensitiveHeaders.Contains(kv.Key) || SensitiveNames.IsSensitive(kv.Key, opt.Http.MaskedFields))
+                dict[kv.Key] = [BodyCapture.MaskedValue];
+            else if (kv.Key.Equals("Referer", StringComparison.OrdinalIgnoreCase))
+                // The previous page's URL can carry tokens in its query string.
+                dict[kv.Key] = kv.Value.Select(v => v is null ? null : SensitiveNames.MaskQuery(v, opt.Http.MaskedFields))
+                    .ToArray();
             else
                 dict[kv.Key] = kv.Value.ToArray();
 

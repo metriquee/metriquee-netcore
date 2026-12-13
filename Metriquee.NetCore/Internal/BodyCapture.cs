@@ -68,7 +68,7 @@ internal static class BodyCapture
 
         string masked;
         if (IsFormUrlEncoded(contentType))
-            masked = MaskForm(body, options.MaskedFields);
+            masked = SensitiveNames.MaskPairs(body, options.MaskedFields);
         else if (TryMaskJson(body, options.MaskedFields, out var json))
             masked = json;
         else if (IsJson(contentType))
@@ -149,7 +149,7 @@ internal static class BodyCapture
         if (node is JsonObject obj)
         {
             foreach (var prop in obj.ToList())
-                if (maskedFields.Contains(prop.Key))
+                if (SensitiveNames.IsSensitive(prop.Key, maskedFields))
                     obj[prop.Key] = MaskedValue;
                 else if (prop.Value is not null)
                     MaskNode(prop.Value, maskedFields);
@@ -159,33 +159,6 @@ internal static class BodyCapture
             foreach (var item in arr)
                 if (item is not null)
                     MaskNode(item, maskedFields);
-        }
-    }
-
-    // key=value&key2=value2 — values of masked keys become ***; everything else is kept byte for byte.
-    private static string MaskForm(string body, HashSet<string> maskedFields)
-    {
-        var pairs = body.Split('&');
-        for (var i = 0; i < pairs.Length; i++)
-        {
-            var eq = pairs[i].IndexOf('=');
-            var rawKey = eq >= 0 ? pairs[i][..eq] : pairs[i];
-            if (maskedFields.Contains(DecodeFormComponent(rawKey)))
-                pairs[i] = rawKey + "=" + MaskedValue;
-        }
-
-        return string.Join('&', pairs);
-    }
-
-    private static string DecodeFormComponent(string value)
-    {
-        try
-        {
-            return Uri.UnescapeDataString(value.Replace('+', ' '));
-        }
-        catch (UriFormatException)
-        {
-            return value;
         }
     }
 }

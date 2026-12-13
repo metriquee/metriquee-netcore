@@ -121,8 +121,8 @@ builder.Services.AddMetriquee(opts =>
 | `MaxBodyBytes` | `32768` (32 KB) | Max stored bytes per body, request and response separately (rest truncated after masking). Capped at 128 KB: larger values are lowered |
 | `CapturedContentTypes` | `application/json`, `*+json`, `text/*`, `application/xml`, `*+xml`, `application/x-www-form-urlencoded` | Only bodies of these types are captured; others are recorded as `[binary: <type>, <size>]`, bodies without a Content-Type are skipped |
 | `ExcludedPaths` | empty | Path prefixes to skip (case-insensitive) |
-| `SensitiveHeaders` | `Authorization, Cookie, Set-Cookie` | Header values replaced with `***` |
-| `MaskedFields` | `password` | JSON (recursive) and form-urlencoded field values replaced with `***` |
+| `SensitiveHeaders` | `Authorization, Cookie, Set-Cookie, X-Api-Key, Proxy-Authorization` | Header values replaced with `***` (a header whose name matches `MaskedFields` is masked too) |
+| `MaskedFields` | `password, passwd, pwd, secret, token, access_token, refresh_token, apikey, api_key, authorization, cardnumber, cvv, cvc, pin, iban, ssn, otp, privatekey, clientsecret, connectionstring` | Values replaced with `***` in JSON (any depth) and form bodies, and in the query string of `Referer`. Case and separators are ignored and matching is partial (`user_password`, `accessToken`); entries of three letters or fewer must be a whole word (`userPin` matches `pin`, `shipping` does not). Use `Add`/`Remove` to change the list |
 
 **Exceptions** — `opts.Exceptions`
 
