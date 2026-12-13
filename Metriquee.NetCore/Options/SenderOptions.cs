@@ -7,7 +7,7 @@ public sealed record SenderOptions
     /// <summary>
     ///     Ingest API endpoint and ingest key combined into one value:
     ///     <c>scheme://&lt;apiKey&gt;@host[:port][/path]</c>
-    ///     (e.g. <c>https://mq_live_abc123@ingest.example.com</c>). This is the single value the
+    ///     (e.g. <c>https://mq_live_abc123@metriquee.example.com/ingest</c>). This is the single value the
     ///     Metriquee dashboard hands you when you register an app — it is the only sender endpoint config.
     ///     Telemetry is sent only when it is set; without it nothing leaves the app.
     /// </summary>
