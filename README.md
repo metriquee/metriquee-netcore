@@ -8,6 +8,7 @@ Drop-in middleware that automatically monitors your ASP.NET Core app:
 - **Exceptions** — unhandled exceptions with inner chain and stack trace
 - **Runtime metrics** — CPU, memory, GC, thread pool, requests/sec
 - **Health** — periodic status, plus your own custom health checks
+- **Traces** — OpenTelemetry spans for requests, outgoing `HttpClient` calls and your own `ActivitySource`s (W3C `traceparent`), shown as a waterfall
 
 Collected data flows to a **sink**: `ILogger` (default), a remote ingest API over HTTP, or both.
 
@@ -123,6 +124,38 @@ builder.Services.AddMetriquee(opts =>
 });
 ```
 
+## Distributed tracing (OpenTelemetry)
+
+`AddMetriquee` sets up the official [OpenTelemetry .NET](https://opentelemetry.io/docs/languages/dotnet/) SDK:
+a span for each incoming request and each outgoing `HttpClient` call, propagated with the W3C `traceparent`
+header, exported over OTLP to the same ingest endpoint and key. The trace page shows the spans as a
+waterfall next to the trace's requests and exceptions, which carry the same trace id.
+
+Add spans of your own with an `ActivitySource` and name it in `Tracing.Sources`:
+
+```csharp
+static readonly ActivitySource Checkout = new("Shop.Checkout");
+
+builder.Services.AddMetriquee(opts =>
+{
+    opts.Tracing.Sources.Add("Shop.Checkout");   // wildcards work: "Shop.*"
+    opts.Tracing.SampleRate = 0.2;               // record 1 in 5 new traces
+});
+
+using (var span = Checkout.StartActivity("charge card"))
+{
+    span?.SetTag("payment.provider", "stripe");
+    await payments.ChargeAsync(order);
+}
+```
+
+- A request that arrives with a `traceparent` follows the caller's sampling decision, so traces are never cut in half.
+- Requests on `Http.ExcludedPaths` and the SDK's own calls to Metriquee are not traced.
+- An app that already configures OpenTelemetry keeps its exporters and instrumentation; Metriquee adds its own
+  OTLP exporter to the same tracer provider. A sampler the app sets after `AddMetriquee` replaces Metriquee's.
+- Other languages can send spans with their own official OpenTelemetry SDK to `<ingest URL>/v1/traces`
+  with `X-Api-Key: <ingest key>` (OTLP/HTTP, protobuf or JSON).
+
 ## Custom health checks
 
 Implement `IMetriqueeChecker`; each check runs on its own interval and appears in the dashboard with
@@ -175,6 +208,16 @@ All settings live on `MetriqueeOptions`, passed to `AddMetriquee(opts => ...)` o
 | Property | Default | Description |
 |----------|---------|-------------|
 | `IsEnabled` | `true` | Send the app's `ILogger` entries to the platform (levels are set per app in the dashboard) |
+
+**Tracing** — `opts.Tracing`
+
+| Property | Default | Description |
+|----------|---------|-------------|
+| `IsEnabled` | `true` | Set up OpenTelemetry tracing. Read from the `AddMetriquee` lambda |
+| `SampleRate` | `1` | Share of new traces recorded (0 to 1); an incoming `traceparent` decides for its trace |
+| `Sources` | empty | Your `ActivitySource` names to record (`"Shop.*"` works). Read from the `AddMetriquee` lambda |
+| `HttpClientSpans` | `true` | Spans for outgoing `HttpClient` calls. Read from the `AddMetriquee` lambda |
+| `ServiceName` | entry assembly name | OpenTelemetry `service.name`; `Resource.Release`, `Environment` and `Host` become `service.version`, `deployment.environment.name` and `host.name` |
 
 **Resource tags** — `opts.Resource`
 

@@ -13,6 +13,7 @@ public sealed record MetriqueeOptions
     public ResourceOptions Resource { get; set; } = new();
     public ConsoleOptions Console { get; set; } = new();
     public LogsOptions Logs { get; set; } = new();
+    public TracingOptions Tracing { get; set; } = new();
 
     /// <summary>
     ///     Called for every HTTP and exception event before it is queued: change the event (remove a header, cut a
