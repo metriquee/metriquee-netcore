@@ -76,6 +76,53 @@ seconds, so a change applies without a restart. If the platform cannot be reache
 rules it read. The SDK's own entries (`Metriquee.*`) are never sent. Turn sending off with
 `opts.Logs.IsEnabled = false`.
 
+## Manual capture, user and tags (`IMetriquee`)
+
+Inject `IMetriquee` wherever you need it:
+
+```csharp
+app.MapPost("/orders", async (OrderRequest req, IMetriquee metriquee, ClaimsPrincipal user) =>
+{
+    // Sent with this request's HTTP event and with any of its exceptions.
+    metriquee.SetUser(new MetriqueeUser(user.FindFirstValue("sub"), user.FindFirstValue("email")));
+    metriquee.SetTag("tenant", req.Tenant);
+
+    try
+    {
+        await payments.ChargeAsync(req);
+    }
+    catch (PaymentDeclinedException ex)
+    {
+        // A handled exception: shown on the Exceptions page, marked "handled".
+        metriquee.CaptureException(ex, new Dictionary<string, string> { ["provider"] = "stripe" });
+        return Results.UnprocessableEntity();
+    }
+
+    return Results.Ok();
+});
+```
+
+- `SetUser` and `SetTag` apply to the current request only; outside a request they do nothing.
+- `CaptureException` also works outside a request (background jobs); an exception captured and then rethrown is sent once.
+- Limits: 50 tags per event, keys up to 64 characters, values up to 200 (longer values are cut).
+
+`BeforeSend` sees every HTTP and exception event before it is queued; change it, or return `false` to drop it:
+
+```csharp
+builder.Services.AddMetriquee(opts =>
+{
+    opts.BeforeSend = evt =>
+    {
+        if (evt.Path?.StartsWith("/internal") == true) return false;
+        evt.Headers?.Remove("X-Customer-Id");
+        return true;
+    };
+    // Send a quarter of the requests; 5xx responses and requests with an exception are always sent.
+    // The dashboard counts each sent request as 1 / 0.25 = 4, so totals and rates stay right.
+    opts.Http.SampleRate = 0.25;
+});
+```
+
 ## Custom health checks
 
 Implement `IMetriqueeChecker`; each check runs on its own interval and appears in the dashboard with

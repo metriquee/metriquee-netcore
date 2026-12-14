@@ -37,6 +37,7 @@ public class RouteTemplateTests
                     services.AddRouting();
                     services.AddSingleton<IIngestSink>(sink);
                     services.AddSingleton<RequestCounters>();
+                    services.AddSingleton<EventPipeline>();
                     services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new MetriqueeOptions()));
                 })
                 .Configure(app =>

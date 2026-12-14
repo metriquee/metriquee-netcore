@@ -1,9 +1,20 @@
-﻿namespace Metriquee.NetCore.Options;
+namespace Metriquee.NetCore.Options;
 
 public sealed record HttpOptions
 {
     // Indicates whether HTTP logging is enabled
     public bool IsEnabled { get; set; } = true;
+
+    private double _sampleRate = 1;
+
+    // Share of requests sent to the platform, 0 to 1 (default 1, every request). Requests that end with a
+    // 5xx status or had an exception sent are always sent. The platform counts each sampled request as
+    // 1 / SampleRate requests, so totals and rates stay right; the request list shows only the sent ones.
+    public double SampleRate
+    {
+        get => _sampleRate;
+        set => _sampleRate = double.IsNaN(value) ? 1 : Math.Clamp(value, 0, 1);
+    }
 
     // Indicates whether to capture HTTP request bodies
     public bool ShouldCaptureRequestBody { get; set; }

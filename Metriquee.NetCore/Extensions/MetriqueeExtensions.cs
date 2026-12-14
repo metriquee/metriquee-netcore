@@ -53,6 +53,10 @@ public static class MetriqueeExtensions
         }
 
         services.TryAddSingleton<RequestCounters>();
+        // IMetriquee: manual capture and the request's user and tags (read from the current HttpContext).
+        services.AddHttpContextAccessor();
+        services.TryAddSingleton<EventPipeline>();
+        services.TryAddSingleton<IMetriquee, MetriqueeService>();
         // One named client from IHttpClientFactory (pooled handlers, DNS changes picked up). Its timeout
         // comes from Batch.RequestTimeoutSeconds; a timeout is a temporary failure the sender retries.
         services.AddHttpClient(SenderIngestSink.HttpClientName)

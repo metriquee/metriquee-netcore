@@ -37,7 +37,8 @@ All collected telemetry flows through `IIngestSink` (in `Abstractions/`), which 
 
 ### Data flow
 
-1. **HTTP & Exceptions** — `Middleware/HttpLoggingMiddleware` and `Middleware/ExceptionLoggingMiddleware` intercept every request. They capture request/response bodies (via a `TeeStream` that writes to both the original stream and a memory buffer), measure duration, and catch unhandled exceptions. All data is sent to `IIngestSink`.
+1. **HTTP & Exceptions** — `Middleware/HttpLoggingMiddleware` and `Middleware/ExceptionLoggingMiddleware` intercept every request. They capture request/response bodies (via a `TeeStream` that writes to both the original stream and a memory buffer), measure duration, and catch unhandled exceptions. Both events go through `Internal/EventPipeline` (runs `MetriqueeOptions.BeforeSend`, which may change or drop them) to `IIngestSink`. `Http.SampleRate` drops a share of requests (5xx and requests with a sent exception are always kept; kept ones carry `SampleRate` so the platform weighs them 1/rate).
+   `IMetriquee` (`Abstractions/IMetriquee.cs`, implemented by `Services/MetriqueeService`) adds `CaptureException` (handled exceptions, `Handled = true`) and the per-request `SetUser` / `SetTag`, kept in `Internal/RequestScope` in `HttpContext.Items` and sent with the request's HTTP and exception events. A sent exception is marked in `Exception.Data`, so capture + rethrow sends it once.
 2. **Metrics** — `Services/MetricsCollectorHostedService` runs as a `BackgroundService` on a periodic timer. It reads process CPU, working set, managed heap, GC generation counts, thread pool stats, and requests-per-second (from `Internal/RequestCounters`, which the middleware increments).
 3. **Health** — `Services/HealthPublisherHostedService` runs as a `BackgroundService`. When custom checks are registered (`opts.Health.AddChecker<T>(name, intervalSeconds, isEnabled)`), it runs each `IMetriqueeChecker` (in `Checks/`) on its own interval inside a fresh DI scope, keeps the latest result per check name in memory, and publishes them together as one `HealthEvent` (`Category "custom"`, overall `Status` = worst of all checks) every `Health.IntervalSeconds`. A throwing check is recorded as `Unhealthy`. When no checks are registered it falls back to publishing a single `Healthy` `self` status. Checks return a `MetriqueeCheckResult` (`Healthy`/`Degraded`/`Unhealthy` helpers). Checker types are registered in DI as scoped by `AddMetriquee` (discovered by running the `configure` lambda once on a probe `MetriqueeOptions`).
 
@@ -55,7 +56,7 @@ All collected telemetry flows through `IIngestSink` (in `Abstractions/`), which 
 ### Key conventions
 
 - All models (`Models/`) and internal services are `internal sealed record` / `internal sealed class`
-- Public API surface is limited to: `MetriqueeOptions` and its sub-option records, the two extension methods, and the custom-check API in `Checks/` (`IMetriqueeChecker`, `MetriqueeCheckResult`, `MetriqueeHealthStatus`)
+- Public API surface is limited to: `MetriqueeOptions` and its sub-option records, the two extension methods, `IMetriquee` / `MetriqueeUser` / `MetriqueeEvent` (`BeforeSend`), and the custom-check API in `Checks/` (`IMetriqueeChecker`, `MetriqueeCheckResult`, `MetriqueeHealthStatus`)
 - Uses C# primary constructors and file-scoped namespaces throughout
 - `IIngestSink` is registered with `TryAddSingleton`, so a custom sink registered before `AddMetriquee` wins
 
