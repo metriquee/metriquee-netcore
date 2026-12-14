@@ -18,6 +18,8 @@ public class RouteTemplateTests
     [InlineData("api/orders/{id:int}", "/api/orders/{id}")]
     [InlineData("/files/{**path}", "/files/{**path}")]
     [InlineData("/users/{name=me}/items/{page?}", "/users/{name}/items/{page}")]
+    [InlineData("/api/orders/", "/api/orders")]
+    [InlineData("/", "/")]
     [InlineData("", null)]
     [InlineData(null, null)]
     public void Templates_are_normalized(string? raw, string? expected) =>

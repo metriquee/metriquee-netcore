@@ -19,11 +19,14 @@ internal static partial class RouteTemplate
         return Normalize((endpoint as RouteEndpoint)?.RoutePattern.RawText);
     }
 
-    /// <summary>"api/orders/{id:int}" → "/api/orders/{id}": a leading slash, no constraints, defaults or optional marks.</summary>
+    /// <summary>
+    ///     "api/orders/{id:int}" → "/api/orders/{id}": a leading slash, no constraints, defaults or optional marks,
+    ///     and no trailing slash, so <c>MapGroup("/api/orders").MapGet("/")</c> is "/api/orders" like its path.
+    /// </summary>
     public static string? Normalize(string? rawText)
     {
         if (string.IsNullOrWhiteSpace(rawText)) return null;
-        var template = Parameter().Replace(rawText.Trim(), "{$1$2}");
+        var template = Parameter().Replace(rawText.Trim(), "{$1$2}").TrimEnd('/');
         return template.StartsWith('/') ? template : "/" + template;
     }
 
