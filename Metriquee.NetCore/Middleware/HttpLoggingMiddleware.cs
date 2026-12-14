@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Text;
-using Metriquee.NetCore.Abstractions;
 using Metriquee.NetCore.Internal;
 using Metriquee.NetCore.Models;
 using Metriquee.NetCore.Options;
@@ -14,7 +13,7 @@ namespace Metriquee.NetCore.Middleware;
 internal sealed class HttpLoggingMiddleware(
     RequestDelegate next,
     IOptions<MetriqueeOptions> options,
-    IIngestSink sink,
+    EventPipeline pipeline,
     RequestCounters counters,
     ILoggerFactory loggerFactory)
 {
@@ -87,10 +86,17 @@ internal sealed class HttpLoggingMiddleware(
 
             stopwatch.Stop();
 
+            // Sampling: errors (5xx, or an exception of this request was sent) are always sent; other
+            // requests at SampleRate, carrying the rate so the platform can weigh them.
+            var scope = RequestScope.Find(context);
+            var always = context.Response.StatusCode >= 500 || scope?.ExceptionSent == true;
+            var rate = opt.Http.SampleRate;
+            var sampledOut = !always && rate < 1 && Random.Shared.NextDouble() >= rate;
+
             var responseBody = CapturedBody.None;
             try
             {
-                if (responseCapture is not null)
+                if (responseCapture is not null && !sampledOut)
                     responseBody = TryReadResponseBody(responseCapture, responseTee!.TotalBytes,
                         context.Response.ContentType, context.Response.ContentLength, opt);
             }
@@ -121,11 +127,14 @@ internal sealed class HttpLoggingMiddleware(
                 ResponseBodyStatus = responseBody.Status,
                 RequestContentType = BodyCapture.MediaType(context.Request.ContentType),
                 ResponseContentType = BodyCapture.MediaType(context.Response.ContentType),
-                TraceId = traceId
+                TraceId = traceId,
+                User = EventTags.Limit(scope?.User),
+                Tags = scope?.TagsWith(null),
+                SampleRate = always || rate >= 1 ? null : rate
             };
 
             LogRequest(httpEvent);
-            await sink.TrackHttpAsync(httpEvent);
+            if (!sampledOut) await pipeline.SendHttpAsync(httpEvent);
         });
 
         // No finally block restoring the stream — OnCompleted handles it.

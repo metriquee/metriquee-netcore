@@ -1,3 +1,5 @@
+using Metriquee.NetCore.Abstractions;
+
 namespace Metriquee.NetCore.Models;
 
 internal sealed record HttpEvent
@@ -34,4 +36,12 @@ internal sealed record HttpEvent
     public string? ResponseContentType { get; init; }
 
     public required string TraceId { get; init; }
+
+    // Set with IMetriquee.SetUser / SetTag during the request.
+    public MetriqueeUser? User { get; init; }
+    public IReadOnlyDictionary<string, string>? Tags { get; init; }
+
+    // The HTTP sample rate this event was kept at (0 < rate < 1); null when every such request is sent. The
+    // platform counts the event as 1 / rate requests.
+    public double? SampleRate { get; init; }
 }

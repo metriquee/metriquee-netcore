@@ -6,6 +6,7 @@ using Metriquee.NetCore.Middleware;
 using Metriquee.NetCore.Options;
 using Metriquee.NetCore.Services;
 using Metriquee.NetCore.Sinks;
+using Metriquee.NetCore.Tracing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -53,6 +54,10 @@ public static class MetriqueeExtensions
         }
 
         services.TryAddSingleton<RequestCounters>();
+        // IMetriquee: manual capture and the request's user and tags (read from the current HttpContext).
+        services.AddHttpContextAccessor();
+        services.TryAddSingleton<EventPipeline>();
+        services.TryAddSingleton<IMetriquee, MetriqueeService>();
         // One named client from IHttpClientFactory (pooled handlers, DNS changes picked up). Its timeout
         // comes from Batch.RequestTimeoutSeconds; a timeout is a temporary failure the sender retries.
         services.AddHttpClient(SenderIngestSink.HttpClientName)
@@ -78,6 +83,9 @@ public static class MetriqueeExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, LogForwarderAttacher>());
         // The per-app rules: read from the platform at start and every 60 s, no restart needed.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, RemoteLogLevelsService>());
+
+        // OpenTelemetry tracing: spans over OTLP to the platform (W3C trace context).
+        services.AddMetriqueeTracing(probe.Tracing);
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, MetricsCollectorHostedService>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, HealthPublisherHostedService>());

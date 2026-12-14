@@ -26,7 +26,13 @@ internal sealed class RecordingSink : IIngestSink
         return ValueTask.CompletedTask;
     }
 
-    public ValueTask TrackExceptionAsync(ExceptionEvent evt, CancellationToken ct = default) => ValueTask.CompletedTask;
+    public ConcurrentQueue<ExceptionEvent> Exceptions { get; } = new();
+
+    public ValueTask TrackExceptionAsync(ExceptionEvent evt, CancellationToken ct = default)
+    {
+        Exceptions.Enqueue(evt);
+        return ValueTask.CompletedTask;
+    }
     public ValueTask TrackMetricsAsync(MetricsEvent evt, CancellationToken ct = default) => ValueTask.CompletedTask;
     public ValueTask TrackHealthAsync(HealthEvent evt, CancellationToken ct = default) => ValueTask.CompletedTask;
 
@@ -77,6 +83,7 @@ internal sealed class HttpCaptureHost : IAsyncDisposable
                 {
                     services.AddSingleton<IIngestSink>(sink);
                     services.AddSingleton<RequestCounters>();
+                    services.AddSingleton<EventPipeline>();
                     services.AddSingleton(Microsoft.Extensions.Options.Options.Create(options));
                 })
                 .Configure(app =>
