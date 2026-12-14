@@ -78,6 +78,7 @@ internal sealed class SenderIngestSink(
     public ValueTask TrackExceptionAsync(ExceptionEvent evt, CancellationToken ct = default) => Enqueue(evt);
     public ValueTask TrackMetricsAsync(MetricsEvent evt, CancellationToken ct = default) => Enqueue(evt);
     public ValueTask TrackHealthAsync(HealthEvent evt, CancellationToken ct = default) => Enqueue(evt);
+    public ValueTask TrackLogAsync(LogEvent evt, CancellationToken ct = default) => Enqueue(evt);
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -219,7 +220,8 @@ internal sealed class SenderIngestSink(
             events.OfType<HttpEvent>().ToList(),
             events.OfType<ExceptionEvent>().ToList(),
             events.OfType<MetricsEvent>().ToList(),
-            events.OfType<HealthEvent>().ToList());
+            events.OfType<HealthEvent>().ToList(),
+            events.OfType<LogEvent>().ToList());
 
         // The drop count rides on the first payload; it is subtracted only once that one is accepted.
         var dropped = Interlocked.Read(ref _dropped);
@@ -355,13 +357,14 @@ internal sealed class SenderIngestSink(
     }
 
     private static int Count(BatchPayload p) =>
-        p.HttpEvents.Count + p.ExceptionEvents.Count + p.MetricsEvents.Count + p.HealthEvents.Count;
+        p.HttpEvents.Count + p.ExceptionEvents.Count + p.MetricsEvents.Count + p.HealthEvents.Count + p.LogEvents.Count;
 
     private List<BatchPayload> BuildBatches(
         List<HttpEvent> httpEvents,
         List<ExceptionEvent> exceptionEvents,
         List<MetricsEvent> metricsEvents,
-        List<HealthEvent> healthEvents)
+        List<HealthEvent> healthEvents,
+        List<LogEvent> logEvents)
     {
         var maxSize = Options.Batch.MaxPayloadSizeMb * 1024L * 1024L;
         var payload = new BatchPayload
@@ -374,10 +377,12 @@ internal sealed class SenderIngestSink(
             HttpEvents = httpEvents,
             ExceptionEvents = exceptionEvents,
             MetricsEvents = metricsEvents,
-            HealthEvents = healthEvents
+            HealthEvents = healthEvents,
+            LogEvents = logEvents
         };
 
-        var totalEvents = httpEvents.Count + exceptionEvents.Count + metricsEvents.Count + healthEvents.Count;
+        var totalEvents = httpEvents.Count + exceptionEvents.Count + metricsEvents.Count + healthEvents.Count +
+                          logEvents.Count;
 
         // Fits within the limit, or is a single event that cannot be split further: send as one.
         if (totalEvents <= 1 || JsonSerializer.SerializeToUtf8Bytes(payload, JsonOptions).Length <= maxSize)
@@ -388,9 +393,10 @@ internal sealed class SenderIngestSink(
         var (exA, exB) = SplitHalf(exceptionEvents);
         var (metA, metB) = SplitHalf(metricsEvents);
         var (healthA, healthB) = SplitHalf(healthEvents);
+        var (logA, logB) = SplitHalf(logEvents);
 
-        var batches = BuildBatches(httpA, exA, metA, healthA);
-        batches.AddRange(BuildBatches(httpB, exB, metB, healthB));
+        var batches = BuildBatches(httpA, exA, metA, healthA, logA);
+        batches.AddRange(BuildBatches(httpB, exB, metB, healthB, logB));
         return batches;
     }
 

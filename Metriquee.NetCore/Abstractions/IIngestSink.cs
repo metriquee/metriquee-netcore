@@ -8,4 +8,5 @@ internal interface IIngestSink
     ValueTask TrackExceptionAsync(ExceptionEvent evt, CancellationToken ct = default);
     ValueTask TrackMetricsAsync(MetricsEvent evt, CancellationToken ct = default);
     ValueTask TrackHealthAsync(HealthEvent evt, CancellationToken ct = default);
+    ValueTask TrackLogAsync(LogEvent evt, CancellationToken ct = default);
 }

@@ -12,9 +12,16 @@ exists: nuget.org trusts the `publish.yml` workflow of this repository (Trusted 
    ```
 
    A tag with a suffix (`v1.1.0-beta.1`) publishes a prerelease.
-3. The workflow runs the tests, packs with the tag as the version
+3. `.github/workflows/publish.yml` runs the tests, packs with the tag as the version
    (`dotnet pack -c Release -p:Version=1.1.0`), publishes to nuget.org and creates the GitHub release
-   with the `.nupkg` attached.
+   with the `.nupkg` attached. There is no approval step: pushing the tag is the release.
+
+The nuget.org Trusted Publishing policy (owner `HamidMusayev04`) names repository
+`metriquee/metriquee-netcore`, workflow file `publish.yml` and no environment. Renaming the workflow file
+or adding an environment needs the same change in the policy first.
+
+Every pull request runs `.github/workflows/ci.yml`: build, tests and a test pack (`0.0.0-ci`, kept as a
+workflow artifact for a week, never published).
 
 The csproj has no `<Version>`: the tag is the only source of the version.
 

@@ -10,4 +10,5 @@ public sealed record MetriqueeOptions
     public SenderOptions Sender { get; set; } = new();
     public ResourceOptions Resource { get; set; } = new();
     public ConsoleOptions Console { get; set; } = new();
+    public LogsOptions Logs { get; set; } = new();
 }

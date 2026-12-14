@@ -29,11 +29,11 @@ Consumers call two extension methods in `Extensions/MetriqueeExtensions.cs`:
 
 ### Sink abstraction
 
-All collected telemetry flows through `IIngestSink` (in `Abstractions/`), which has four track methods: `TrackHttpAsync`, `TrackExceptionAsync`, `TrackMetricsAsync`, `TrackHealthAsync`. The only implementation is `Sinks/SenderIngestSink`, which sends to the platform when `Sender.ConnectionString` is set and is idle otherwise. Tests replace it with a recording sink.
+All collected telemetry flows through `IIngestSink` (in `Abstractions/`), which has five track methods: `TrackHttpAsync`, `TrackExceptionAsync`, `TrackMetricsAsync`, `TrackHealthAsync`, `TrackLogAsync`. The only implementation is `Sinks/SenderIngestSink`, which sends to the platform when `Sender.ConnectionString` is set and is idle otherwise. Tests replace it with a recording sink.
 
 ### Console logs
 
-`Logging/MetriqueeConsoleFormatter` is a `ConsoleFormatter` for the app's own `ILogger` output (coloured, Serilog-like, one line per entry; `ConsoleOptions`). `AddMetriquee` registers it and, with `Console.ReplaceDefaultLogger`, clears the host's default providers. `HttpLoggingMiddleware` writes one `Metriquee.Http` line per request. Sending logs to the platform comes with plan item 3.2.
+`Logging/MetriqueeConsoleFormatter` is a `ConsoleFormatter` for the app's own `ILogger` output (coloured, Serilog-like, one line per entry; `ConsoleOptions`). `AddMetriquee` registers it and, with `Console.ReplaceDefaultLogger`, clears the host's default providers. `HttpLoggingMiddleware` writes one `Metriquee.Http` line per request. `Logging/MetriqueeLoggerProvider` sends the app's `ILogger` entries to the platform through `Logging/LogForwarder` (attached to the sink when the host starts, so the provider never depends on the sink); `LogLevelRules` decides which levels are sent (the per-app rules from the dashboard, read by `Logging/RemoteLogLevelsService` from `GET {ingest}/api/logs/config` at start and every 60 s, with ETag; the last known rules stay when that fails), and the SDK's own `Metriquee.*` categories never are.
 
 ### Data flow
 
@@ -48,6 +48,7 @@ All collected telemetry flows through `IIngestSink` (in `Abstractions/`), which 
 - `ExceptionOptions` — toggle exception logging, stack trace limits, excluded exception types
 - `MetricsOptions` — toggle and interval
 - `HealthOptions` — toggle and interval
+- `LogsOptions` — send `ILogger` entries to the platform on/off
 - `ConsoleOptions` — console formatter on/off, replace default providers, theme, timestamp format, trace id
 - `BatchOptions` — batch size, payload limit, flush interval, queue limit, request timeout (used by the sender sink: `MaxBatchSize` triggers a flush, `FlushIntervalSeconds` drives the periodic send, `MaxPayloadSizeMb` splits oversized batches, `MaxQueueSize` bounds the in-memory queue, oldest dropped and counted). `SenderIngestSink` retries temporary failures with backoff and a circuit breaker; see its class comment
 

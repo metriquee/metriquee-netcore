@@ -78,4 +78,15 @@ public class BodyStatusTests
         Assert.Null(evt.ResponseBodyStatus);
         Assert.Equal(300, evt.ResponseSizeBytes);
     }
+
+    [Fact]
+    public async Task Duration_is_sent_in_milliseconds_with_one_decimal()
+    {
+        await using var host = await HttpCaptureHost.StartAsync(_ => { }, ctx => ctx.Response.WriteAsync("ok"));
+        await host.Client.GetAsync("/fast");
+
+        var evt = await host.Sink.FirstAsync();
+        Assert.Equal(Math.Round(evt.DurationMs, 1), evt.DurationMs);
+        Assert.InRange(evt.DurationMs, 0, 5_000);
+    }
 }

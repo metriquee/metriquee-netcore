@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Metriquee.NetCore.Abstractions;
+using Metriquee.NetCore.Internal;
 using Metriquee.NetCore.Models;
 using Metriquee.NetCore.Options;
 using Microsoft.AspNetCore.Http;
@@ -50,6 +51,7 @@ internal sealed class ExceptionLoggingMiddleware(
             InnerException = ex.InnerException is null ? null : ToInner(ex.InnerException, exOpt),
             TraceId = traceId,
             Path = ctx.Request.Path.HasValue ? ctx.Request.Path.Value : null,
+            Route = RouteTemplate.Of(ctx),
             Method = ctx.Request.Method
         };
     }

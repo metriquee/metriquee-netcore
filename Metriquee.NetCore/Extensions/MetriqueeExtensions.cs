@@ -69,6 +69,16 @@ public static class MetriqueeExtensions
         // The app's own ILogger output: the Metriquee console formatter.
         services.AddMetriqueeConsole(probe.Console);
 
+        // The app's ILogger entries to the platform (after the console setup, which may clear providers).
+        // This provider receives every level from the logging system; which levels are sent is decided by
+        // the per-app rules from the dashboard, not by Logging:LogLevel (that stays for the console).
+        services.TryAddSingleton<LogForwarder>();
+        services.AddLogging(logging => logging.AddFilter<MetriqueeLoggerProvider>(null, LogLevel.Trace));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider, MetriqueeLoggerProvider>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, LogForwarderAttacher>());
+        // The per-app rules: read from the platform at start and every 60 s, no restart needed.
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, RemoteLogLevelsService>());
+
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, MetricsCollectorHostedService>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, HealthPublisherHostedService>());
 

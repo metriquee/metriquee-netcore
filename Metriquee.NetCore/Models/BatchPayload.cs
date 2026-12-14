@@ -20,4 +20,5 @@ internal sealed record BatchPayload
     public List<ExceptionEvent> ExceptionEvents { get; init; } = [];
     public List<MetricsEvent> MetricsEvents { get; init; } = [];
     public List<HealthEvent> HealthEvents { get; init; } = [];
+    public List<LogEvent> LogEvents { get; init; } = [];
 }
