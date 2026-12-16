@@ -1,37 +1,40 @@
-*.swp
-*.*~
-project.lock.json
+# ---------------------------------------------------------------------------
+# Common ignores, the same in every Metriquee repository. Repository-specific
+# entries go below this block.
+# ---------------------------------------------------------------------------
+
+# OS
 .DS_Store
-*.pyc
-nupkg/
+Thumbs.db
 
-# Visual Studio Code
-.vscode
-
-# Rider
-.idea
-
-# User-specific files
+# IDEs and editors
+.idea/
+.vs/
+.vscode/
+*.swp
+*~
 *.suo
 *.user
-*.userosscache
-*.sln.docstates
 
-# Build results
-[Dd]ebug/
-[Dd]ebugPublic/
-[Rr]elease/
-[Rr]eleases/
-x64/
-x86/
-build/
-bld/
+# .NET build output
 [Bb]in/
 [Oo]bj/
-[Oo]ut/
-msbuild.log
-msbuild.err
-msbuild.wrn
+artifacts/
+TestResults/
 
-# Visual Studio 2015
-.vs/artifacts/
+# Node and TypeScript
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Local environment and secrets (the .example files are committed)
+.env
+.env.*
+!.env.example
+
+# Backups
+backups/
+
+# NuGet
+*.nupkg
+*.snupkg
