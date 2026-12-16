@@ -15,15 +15,25 @@
 - **Runtime metrics** — CPU, memory, GC, thread pool, requests/sec
 - **Health** — periodic health status
 - **Traces** — OpenTelemetry spans (W3C trace context) over OTLP</Description>
-        <RepositoryUrl>https://github.com/metriquee</RepositoryUrl>
-        <RepositoryType>GitHub</RepositoryType>
+        <RepositoryUrl>https://github.com/metriquee/metriquee-netcore</RepositoryUrl>
+        <RepositoryType>git</RepositoryType>
         <PackageTags>log, monitoring, tracking, health, opentelemetry, tracing</PackageTags>
         <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <PackageIcon>icon.png</PackageIcon>
         <IncludeSymbols>true</IncludeSymbols>
         <SymbolPackageFormat>snupkg</SymbolPackageFormat>
-        <PackageProjectUrl>https://github.com/metriquee</PackageProjectUrl>
+        <!-- The repository for now; the Docs page of the new site once it exists. -->
+        <PackageProjectUrl>https://github.com/metriquee/metriquee-netcore</PackageProjectUrl>
+    </PropertyGroup>
+
+    <!-- SourceLink (built into the .NET SDK) and a deterministic build: the package's PDBs point at
+         the exact commit on GitHub, and CI builds are byte-for-byte reproducible. -->
+    <PropertyGroup>
+        <Deterministic>true</Deterministic>
+        <PublishRepositoryUrl>true</PublishRepositoryUrl>
+        <EmbedUntrackedSources>true</EmbedUntrackedSources>
+        <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
     </PropertyGroup>
 
     <ItemGroup>
