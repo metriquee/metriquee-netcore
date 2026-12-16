@@ -18,7 +18,7 @@
         <RepositoryUrl>https://github.com/metriquee</RepositoryUrl>
         <RepositoryType>GitHub</RepositoryType>
         <PackageTags>log, monitoring, tracking, health, opentelemetry, tracing</PackageTags>
-        <PackageLicenseExpression>MIT</PackageLicenseExpression>
+        <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <PackageIcon>icon.png</PackageIcon>
         <IncludeSymbols>true</IncludeSymbols>

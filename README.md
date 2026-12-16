@@ -1,6 +1,6 @@
 # Metriquee.NetCore
 
-**.NET 10 · ASP.NET Core · MIT**
+**.NET 10 · ASP.NET Core · Apache-2.0**
 
 Drop-in middleware that automatically monitors your ASP.NET Core app:
 
